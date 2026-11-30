@@ -11,6 +11,10 @@ export const maxDuration = 300;
 
 /** How many times a run may call itself to finish the work: enough for a large import, not endless. */
 const MAX_CHAIN = 40;
+/** A run that fails is tried again this many times in a row. */
+const MAX_ERRS = 3;
+/** When a run still going hands over by itself, before the host's 300 seconds cut it off. */
+const LIFELINE_MS = 255_000;
 
 /**
  * Upkeep after the data changes (called once a day by the cron in vercel.json, and by an import
@@ -30,6 +34,23 @@ async function run(req: Request) {
   const started = Date.now();
   const left = () => budget - (Date.now() - started);
   const log = (m: string) => console.log("[upkeep]", m);
+  const errs = Number(url.searchParams.get("errs") ?? 0) || 0;
+  const mayChain = url.searchParams.get("chain") !== "0" && n < MAX_CHAIN;
+  const auth = req.headers.get("authorization");
+  let handed = false;
+  /** Starts the next run, once. It does not wait for it: the next run has its own time limit. */
+  const handOver = (failed: boolean) => {
+    if (handed) return;
+    handed = true;
+    const next = new URL(url);
+    next.searchParams.set("n", String(n + 1));
+    if (failed) next.searchParams.set("errs", String(errs + 1));
+    else next.searchParams.delete("errs");
+    return fetch(next, { method: "POST", headers: auth ? { authorization: auth } : {}, signal: AbortSignal.timeout(10_000) }).catch(() => {});
+  };
+  // A run that is still going this late is about to be cut off by the host, and a run that is cut off
+  // starts nothing: hand over now, so the work does not wait for the daily job.
+  const lifeline = mayChain ? setTimeout(() => { log("running late: handing over early"); void handOver(false); }, LIFELINE_MS) : null;
   try {
     await ensureReady();
     const db = await getDb();
@@ -53,17 +74,18 @@ async function run(req: Request) {
     // Reading that returns nothing while rows wait (the model is failing) must not loop.
     // "Stuck" needs the reader to have had real time: a run whose first step overran simply tries again.
     const stuck = readBudget > 40_000 && !!reading?.enabled && (waiting > 0 || !!reread?.left) && reading.posts + reading.comments + (reread?.comments ?? 0) + (reread?.posts ?? 0) === 0 && !before.pending && !applied.pending;
-    const again = more && !stuck && url.searchParams.get("chain") !== "0" && n < MAX_CHAIN;
-    if (again) {
-      const next = new URL(url);
-      next.searchParams.set("n", String(n + 1));
-      const auth = req.headers.get("authorization");
-      // After the response is sent, so this run ends and the next one has its own time limit.
-      after(() => fetch(next, { method: "POST", headers: auth ? { authorization: auth } : {}, signal: AbortSignal.timeout(10_000) }).catch(() => {}));
-    }
+    const again = more && !stuck && mayChain;
+    if (lifeline) clearTimeout(lifeline);
+    // After the response is sent, so this run ends and the next one has its own time limit.
+    if (again) after(() => handOver(false));
     return NextResponse.json({ ok: true, run: n, ms: Date.now() - started, corrections: { pending: applied.pending }, reading, reread, warm, continues: again });
   } catch (e) {
-    return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 });
+    if (lifeline) clearTimeout(lifeline);
+    log(`failed: ${(e as Error).message}`);
+    // One failure (a dropped database connection, say) must not end the work: try again, a few times.
+    const again = mayChain && errs < MAX_ERRS;
+    if (again) after(() => handOver(true));
+    return NextResponse.json({ ok: false, error: (e as Error).message, continues: again }, { status: 500 });
   }
 }
 
