@@ -272,6 +272,17 @@ Three kinds of information the supplier collects and the dashboard did not show.
 - **On the live site** after the merge: the labels re-applied and the number check matches 1,131 of 1,131 for Venus, which covers all seven new boxes. They were not walked in a browser there.
 - Number check 1,131 of 1,131 for Venus, 1,132 of 1,132 for Philips OneBlade, 682 of 682 for Estrid in Germany. Template check for Venus, Veet and the hair care brands. Browser walk with no failed boxes.
 
+### The supplier's full export (30 November 2026)
+
+The owner sent the supplier's full database export for the nine industries other than hair removal: 87 brands, 523,169 posts and 2,510,908 comments, with full-length captions. The site held 71,378 of those posts (a sample of 1,000 a brand) and no comments for them.
+
+- **Converter and loader.** All 71,378 posts already on the site are recognised (one platform's ids differ between exports, so they are matched by link), so nothing is duplicated and their labels stay. All nine industries convert in five minutes.
+- **Spirits on the test copy:** loaded in 52 seconds. A dashboard goes from 34 boxes to 57, all five questions appear, and all boxes load in 6 seconds. With the supplier's tags alone, eight boxes that need the six attributes stay empty until the model reads the comments.
+- **Size:** about 0.75 KB a comment and 2.2 KB a post in the database. All nine industries would need 3 to 3.5 GB.
+- **Reading cost, measured:** $0.0017 a post and $0.0011 a comment as first built. Comments are now read in two steps, a cheap look first and the strict reading only where the comment is about the brand: $0.0004 a comment. Prices are the working estimates in `usage.ts`, not an invoice.
+- **The two-step reader against the first labels** (hair removal, two samples of 600): about the brand or not 93%, attribute 88% and 95%, buying signal 93% and 96%, product line 86% and 89%. It finds about one brand comment in ten fewer than the first labels. Sending every doubtful comment to the strict reading was tried: it cost nearly as much as reading everything and found no more.
+- The owner chose: spirits first, the cheaper reading, and loading through the import address.
+
 ### Not verified
 - Paid posts, loyalty and safety count only comments the supplier tagged. What it missed is not counted, so every figure is a floor. Nobody has measured how much it misses.
 - The creator rows for paid posts rest on 3 to 7 comments each.
