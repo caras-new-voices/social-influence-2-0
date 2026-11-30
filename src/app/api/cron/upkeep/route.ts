@@ -25,21 +25,22 @@ async function run(req: Request) {
   if (!isAuthorized(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const url = new URL(req.url);
   const n = Number(url.searchParams.get("n") ?? 0) || 0;
-  const budget = Math.min(240_000, Number(url.searchParams.get("budget") ?? 0) || 240_000);
+  // Well inside the host's 300 seconds: the steps below each stop a little after their share, never before.
+  const budget = Math.min(200_000, Number(url.searchParams.get("budget") ?? 0) || 200_000);
   const started = Date.now();
   const left = () => budget - (Date.now() - started);
   const log = (m: string) => console.log("[upkeep]", m);
   try {
     await ensureReady();
     const db = await getDb();
-    const before = await classifyPosts(db, Math.min(60_000, left()), log);
+    const before = await classifyPosts(db, Math.min(40_000, left()), log);
     // New rows first, then readings made under an earlier version of a category's profile. Both leave their
     // industry waiting for its corrections, which the second classifyPosts applies: neither may run between
     // the other and that, or the industry does not count as settled and its remaining rows are not seen.
-    const readBudget = Math.max(0, left() - 130_000);
+    const readBudget = Math.max(0, left() - 90_000);
     const reading = url.searchParams.get("read") === "0" ? null : await readNewRows(db, readBudget, log);
-    const reread = url.searchParams.get("read") === "0" ? null : await rereadDimensions(db, Math.max(0, left() - 60_000), log);
-    const applied = await classifyPosts(db, Math.max(5_000, Math.min(60_000, left())), log);
+    const reread = url.searchParams.get("read") === "0" ? null : await rereadDimensions(db, Math.max(0, left() - 35_000), log);
+    const applied = await classifyPosts(db, Math.max(5_000, Math.min(40_000, left())), log);
     // Counted again after the corrections: while they were waiting to be applied the industry did not count as
     // settled, its rows were not listed, and the run ended as if nothing was left to read.
     const still = reading?.enabled ? await pendingReads(db) : [];
