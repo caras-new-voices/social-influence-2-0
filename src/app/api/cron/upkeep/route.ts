@@ -1,7 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { isAuthorized } from "@/lib/imports";
-import { pendingReads, readNewRows } from "@/lib/live-classify";
+import { pendingReads, readNewRows, rereadDimensions } from "@/lib/live-classify";
 import { ensureReady } from "@/lib/schema";
 import { classifyPosts } from "@/lib/themes";
 import { warmDashboards } from "@/lib/warm";
@@ -33,6 +33,8 @@ async function run(req: Request) {
     await ensureReady();
     const db = await getDb();
     const before = await classifyPosts(db, Math.min(60_000, left()), log);
+    // Readings made before a category had its own dimensions are brought up to date first: it is quick, and new rows then land in the right list.
+    const reread = url.searchParams.get("read") === "0" ? null : await rereadDimensions(db, Math.min(75_000, Math.max(0, left() - 120_000)), log);
     const reading = url.searchParams.get("read") === "0" ? null : await readNewRows(db, Math.max(0, left() - 60_000), log);
     const applied = await classifyPosts(db, Math.max(5_000, Math.min(60_000, left())), log);
     // Counted again after the corrections: while they were waiting to be applied the industry did not count as
@@ -40,12 +42,12 @@ async function run(req: Request) {
     const still = reading?.enabled ? await pendingReads(db) : [];
     if (reading) reading.pending = still;
     const waiting = still.reduce((a, p) => a + p.posts + p.comments, 0) + (reading?.note?.startsWith("The limit") ? -1e9 : 0);
-    const settled = !before.pending && !applied.pending && waiting <= 0;
+    const settled = !before.pending && !applied.pending && waiting <= 0 && !(reread?.left && reading?.enabled);
     // Warm only once the labels are settled: answers worked out before that would be thrown away.
     const warm = url.searchParams.get("warm") === "0" || !settled || left() < 10_000 ? null : await warmDashboards(left() - 5_000);
     const more = !settled || (warm ? !warm.finished : url.searchParams.get("warm") !== "0");
     // Reading that returns nothing while rows wait (the model is failing) must not loop.
-    const stuck = !!reading?.enabled && waiting > 0 && reading.posts + reading.comments === 0 && !before.pending && !applied.pending;
+    const stuck = !!reading?.enabled && (waiting > 0 || !!reread?.left) && reading.posts + reading.comments + (reread?.comments ?? 0) === 0 && !before.pending && !applied.pending;
     const again = more && !stuck && url.searchParams.get("chain") !== "0" && n < MAX_CHAIN;
     if (again) {
       const next = new URL(url);
@@ -54,7 +56,7 @@ async function run(req: Request) {
       // After the response is sent, so this run ends and the next one has its own time limit.
       after(() => fetch(next, { method: "POST", headers: auth ? { authorization: auth } : {}, signal: AbortSignal.timeout(10_000) }).catch(() => {}));
     }
-    return NextResponse.json({ ok: true, run: n, ms: Date.now() - started, corrections: { pending: applied.pending }, reading, warm, continues: again });
+    return NextResponse.json({ ok: true, run: n, ms: Date.now() - started, corrections: { pending: applied.pending }, reading, reread, warm, continues: again });
   } catch (e) {
     return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 });
   }

@@ -152,6 +152,12 @@ CREATE TABLE IF NOT EXISTS token_ledger (
   note text,
   balance_after bigint NOT NULL
 );
+-- How each industry is judged: its dimensions and the kinds of harm worth watching, copied from the
+-- category profiles (src/lib/profiles.ts). Industry '*' is the default for an industry without one.
+CREATE TABLE IF NOT EXISTS industry_dimensions (
+  industry text NOT NULL, kind text NOT NULL, key text NOT NULL, label text NOT NULL, about text, sort integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (industry, kind, key)
+);
 -- Readings made by the app itself for posts and comments that arrived after the seed labels were
 -- written (src/lib/live-classify.ts). Kept apart from the raw tables so they survive a re-application.
 CREATE TABLE IF NOT EXISTS live_post_labels (
@@ -230,12 +236,18 @@ CREATE VIEW post_about AS SELECT segment_id, post_id, brand, label AS about FROM
 CREATE VIEW segments AS SELECT ${SEGMENT_COLUMNS}, CASE WHEN brand = focal_brand() THEN 'focal' ELSE 'competitor' END AS role FROM segments_raw WHERE in_scope(brand);
 CREATE OR REPLACE FUNCTION is_competitor(b text) RETURNS boolean LANGUAGE sql STABLE AS $f$ SELECT b IS DISTINCT FROM focal_brand() AND EXISTS (SELECT 1 FROM segments s WHERE s.brand = b) $f$;
 CREATE OR REPLACE FUNCTION is_self_mention(t text) RETURNS boolean LANGUAGE sql STABLE AS $f$ SELECT t ILIKE '%' || focal_brand() || '%' OR EXISTS (SELECT 1 FROM segments_raw s, jsonb_array_elements_text(coalesce(s.aliases, '[]'::jsonb)) a WHERE s.brand = focal_brand() AND t ILIKE '%' || a || '%') $f$;
+CREATE OR REPLACE FUNCTION current_industry() RETURNS text LANGUAGE sql STABLE AS $f$ SELECT industry FROM segments_raw WHERE brand = focal_brand() AND industry IS NOT NULL ORDER BY id LIMIT 1 $f$;
+CREATE OR REPLACE FUNCTION profile_industry() RETURNS text LANGUAGE sql STABLE AS $f$ SELECT CASE WHEN EXISTS (SELECT 1 FROM industry_dimensions d WHERE d.industry = current_industry() AND d.kind = 'dimension') THEN current_industry() ELSE '*' END $f$;
+CREATE OR REPLACE FUNCTION dim_label(k text) RETURNS text LANGUAGE sql STABLE AS $f$ SELECT label FROM industry_dimensions WHERE industry = profile_industry() AND kind = 'dimension' AND key = k $f$;
+CREATE OR REPLACE FUNCTION harm_label(k text) RETURNS text LANGUAGE sql STABLE AS $f$ SELECT coalesce((SELECT label FROM industry_dimensions WHERE industry = profile_industry() AND kind = 'harm' AND key = k), 'Another harm') $f$;
+CREATE VIEW dims AS SELECT key, label, about, sort FROM industry_dimensions WHERE industry = profile_industry() AND kind = 'dimension';
+CREATE VIEW harm_kinds AS SELECT key, label, about, sort FROM industry_dimensions WHERE industry = profile_industry() AND kind = 'harm';
 CREATE VIEW posts AS ${PERIOD_FILTER("posts_all")};
 CREATE VIEW comments AS ${PERIOD_FILTER("comments_all")};
 CREATE VIEW brand_comments_all AS SELECT * FROM comments_all WHERE about IS NULL OR about IN ('brand', 'category');
 CREATE VIEW brand_comments AS ${PERIOD_FILTER("brand_comments_all")};
 `;
-const VIEWS_VERSION = "scoped-11";
+const VIEWS_VERSION = "scoped-12";
 
 /** Columns added to the raw tables after their first version (run before the views are built). */
 const RAW_COLUMNS = `
@@ -286,6 +298,8 @@ ALTER TABLE live_comment_labels ADD COLUMN IF NOT EXISTS ad_view text;
 ALTER TABLE live_comment_labels ADD COLUMN IF NOT EXISTS loyalty text;
 ALTER TABLE live_comment_labels ADD COLUMN IF NOT EXISTS safety_issue text;
 ALTER TABLE live_comment_labels ADD COLUMN IF NOT EXISTS safety_own boolean;
+ALTER TABLE live_comment_labels ADD COLUMN IF NOT EXISTS dims text;
+ALTER TABLE live_post_labels ADD COLUMN IF NOT EXISTS dims text;
 ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS usage jsonb;
 ALTER TABLE imports ADD COLUMN IF NOT EXISTS influencers_updated integer NOT NULL DEFAULT 0;
 ALTER TABLE imports ADD COLUMN IF NOT EXISTS segments_upserted integer NOT NULL DEFAULT 0;
@@ -332,7 +346,7 @@ const RAW_TABLES: Array<[raw: string, earlier: string[]]> = [
   ["segments_raw", ["segments"]],
   ["influencers_raw", ["influencers"]],
 ];
-const VIEW_NAMES = ["posts", "comments", "posts_all", "comments_all", "segments", "influencers", "post_themes", "post_hooks", "post_about", "brand_comments", "brand_comments_all"];
+const VIEW_NAMES = ["dims", "harm_kinds", "posts", "comments", "posts_all", "comments_all", "segments", "influencers", "post_themes", "post_hooks", "post_about", "brand_comments", "brand_comments_all"];
 
 /**
  * Brings the dataset tables to the current layout and (re)builds the views. Databases created by

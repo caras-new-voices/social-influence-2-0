@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import type { Db } from "./db";
+import { syncProfiles } from "./profiles";
 
 /**
  * Themes and hooks. Every post gets the themes (what it is about) and the hooks (how it is told)
@@ -385,6 +386,8 @@ export async function classifyPosts(db: Db, budgetMs: number, log: (m: string) =
   const rules = readRules();
   if (!rules) return { pending: 0 };
   await syncRules(db, rules);
+  // The dimensions each industry is judged on, for the boxes that label them.
+  await syncProfiles(db).catch((e: Error) => console.error("[profiles] could not be stored:", e.message));
   const started = Date.now();
   const industries = await db.query<{ industry: string; posts: number }>(
     `SELECT s.industry, count(*)::int AS posts FROM posts_raw p JOIN segments_raw s ON s.id = p.segment_id WHERE s.industry IS NOT NULL GROUP BY 1 ORDER BY 2`,

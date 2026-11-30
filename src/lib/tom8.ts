@@ -35,7 +35,8 @@ const NEGATIVE = "(sentiment = 'negative' OR objection_category IS NOT NULL)";
 const POSITIVE = "sentiment = 'positive'";
 /** A buying signal: the classifier's reading where there is one, else the supplied tag. */
 export const INTENT = "coalesce(buying, purchase_intent_type IS NOT NULL)";
-const ATTR = (col = "attribute") => `CASE ${col} WHEN 'price' THEN 'Price and value' WHEN 'efficacy' THEN 'Efficacy: does it work' WHEN 'ease' THEN 'Ease of use' WHEN 'durability' THEN 'Durability' WHEN 'safety' THEN 'Safety and comfort' WHEN 'service' THEN 'Service and availability' END`;
+/** The label of a dimension in the dashboard's own industry (the dims view and dim_label() in schema.ts): no query names one. */
+const ATTR = (col = "attribute") => `dim_label(${col})`;
 
 const ER_NOTE = "Engagement rate is engagements divided by reach (views; followers for Instagram image posts)";
 const VS_NOTE = "Engagement vs norm compares engagements with what the platform and creator size normally earn across the tracked brands: 1.0 is the norm, 1.2 and above is outperforming";
@@ -53,7 +54,7 @@ const PRODUCT_NOTE = "A product line is read from the caption (posts) or from th
  */
 const CLAIM_GAP = (who: string) => `cl AS (SELECT a AS attribute, count(*)::float AS n FROM posts, unnest(claims) AS a WHERE ${who} GROUP BY 1),
 pr AS (SELECT attribute, count(*)::float AS n FROM brand_comments WHERE attribute IS NOT NULL AND ${POSITIVE} AND ${who} GROUP BY 1),
-att AS (SELECT unnest(ARRAY['price', 'efficacy', 'ease', 'durability', 'safety', 'service']) AS attribute),
+att AS (SELECT key AS attribute FROM dims),
 j AS (
   SELECT att.attribute, coalesce(cl.n, 0) AS claims, coalesce(pr.n, 0) AS praise,
          100.0 * coalesce(cl.n, 0) / NULLIF((SELECT sum(n) FROM cl), 0) AS cs, 100.0 * coalesce(pr.n, 0) / NULLIF((SELECT sum(n) FROM pr), 0) AS ps
@@ -115,7 +116,7 @@ const N_LOYALTY: StarterCondition = { sql: `SELECT count(*)::int AS n FROM brand
 const N_SAFETY: StarterCondition = { sql: `SELECT count(*)::int AS n FROM brand_comments_all WHERE safety_issue IS NOT NULL AND safety_own`, min: 20, what: "comments reporting a harm or a safety worry" };
 /** Read a second time from the comments the supplier tagged. Comments it did not tag are not counted, so the true figure is higher. */
 const SECOND_READ_NOTE = "Read a second time from the comments the supplier tagged; a comment it did not tag is not counted, so the true figure is higher";
-const SAFETY_KIND = (col: string) => `CASE ${col} WHEN 'irritation' THEN 'Irritation or a reaction' WHEN 'injury' THEN 'Injury' WHEN 'pain' THEN 'Pain' WHEN 'allergy' THEN 'Allergy' WHEN 'worry' THEN 'A worry, no harm reported' ELSE 'Another harm' END`;
+const SAFETY_KIND = (col: string) => `harm_label(${col})`;
 const N_WISHES: StarterCondition = { sql: `SELECT count(*)::int AS n FROM brand_comments_all WHERE about = 'brand' AND feature_request_type IS NOT NULL AND wish_attribute IS NOT NULL`, min: 10, what: "requests for a product change, read a second time" };
 const N_PRICE_VERSUS: StarterCondition = { sql: `SELECT count(*)::int AS n FROM brand_comments_all WHERE price_versus IS NOT NULL`, min: 15, what: "price comments that name what the price is measured against" };
 const N_REQUESTS: StarterCondition = { sql: `SELECT count(*)::int AS n FROM brand_comments_all WHERE brand = focal_brand() AND feature_request_type IS NOT NULL`, min: 15, what: "brand comments asking for a product change" };
@@ -1074,7 +1075,7 @@ FROM n`,
       {
         type: "table", w: 7, h: 6,
         title: "What people love and hate, by attribute",
-        subtitle: `Praise and objections per 1,000 brand comments, us against the average tracked rival (rivals with ${COMMENT_MIN}+ brand comments). The six attributes are price, efficacy, ease, durability, safety and service.`,
+        subtitle: `Praise and objections per 1,000 brand comments, us against the average tracked rival (rivals with ${COMMENT_MIN}+ brand comments). The dimensions people judge this category on: {dimensions}.`,
         sql: `WITH ${ATTR_RATES}
 SELECT ${ATTR("attribute")} AS attribute, ${r1("max(1000.0 * pos / total) FILTER (WHERE brand = focal_brand())")} AS "our praise per 1K", ${r1("avg(1000.0 * pos / total) FILTER (WHERE brand <> focal_brand())")} AS "rivals praise per 1K",
        ${r1("max(1000.0 * neg / total) FILTER (WHERE brand = focal_brand())")} AS "our objections per 1K", ${r1("avg(1000.0 * neg / total) FILTER (WHERE brand <> focal_brand())")} AS "rivals objections per 1K"
@@ -1668,11 +1669,11 @@ FROM t JOIN k USING (brand, product) JOIN top USING (brand, product) ORDER BY (t
       {
         type: "table", w: 12, h: 5,
         title: "What people wish existed, by attribute",
-        subtitle: "The comments tagged as product requests were read a second time. Many are plain wanting (\"I need this\") and are left out here. The rest are grouped by what the requested change is about: one of the six product attributes, or how it looks and smells, which is not one of the six. Ours against the tracked rivals', with the most-liked request verbatim. The counts are small.",
+        subtitle: "The comments tagged as product requests were read a second time. Many are plain wanting (\"I need this\") and are left out here. The rest are grouped by what the requested change is about: one of the dimensions people judge this category on ({dimensions}), or how it looks and smells, which is not one of them. Ours against the tracked rivals', with the most-liked request verbatim. The counts are small.",
         when: N_WISHES,
         sql: `WITH q AS (SELECT brand, wish_attribute AS a, coalesce(feature_request, text) AS said, coalesce(likes, 0) AS likes FROM brand_comments WHERE about = 'brand' AND feature_request_type IS NOT NULL AND wish_attribute IS NOT NULL),
 top AS (SELECT DISTINCT ON (a) a, left(said, 160) AS example FROM q ORDER BY a, likes DESC, said)
-SELECT coalesce(${ATTR("q.a")}, CASE q.a WHEN 'design' THEN 'Look, colour and scent (not one of the six)' ELSE 'Something else' END) AS "the wish is about",
+SELECT coalesce(${ATTR("q.a")}, CASE q.a WHEN 'design' THEN 'Look, colour and scent (not one of the dimensions)' ELSE 'Something else' END) AS "the wish is about",
        count(*) FILTER (WHERE q.brand = focal_brand())::int AS "our comments", count(*) FILTER (WHERE q.brand <> focal_brand())::int AS "rivals' comments", sum(q.likes)::int AS likes, top.example AS "most-liked, verbatim"
 FROM q JOIN top USING (a) GROUP BY q.a, top.example ORDER BY count(*) DESC, q.a`,
         rationale: "The brief asks for wishes by attribute: what a product change would have to improve.",

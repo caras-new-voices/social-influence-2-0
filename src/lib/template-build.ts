@@ -4,6 +4,22 @@ import { STARTER_SECTIONS, type StarterCondition, type StarterSection } from "./
 import { TOM_NOHASH_SECTIONS, TOM_SECTIONS } from "./tom";
 import { buildTemplate, ERAN_SECTIONS, layoutSections, type TemplateId, type TemplateSection } from "./templates";
 import type { WidgetSpec } from "./widgets";
+import { getProfile, type Profile } from "./profiles";
+import { currentScope } from "./scope";
+
+/**
+ * Writes a template's text in the words of the dashboard's category. Template text may carry
+ * {dimensions} (the things people judge the category on), {entity}, {offer}, {offers}, {commit}
+ * and {committed}; they are filled from the category profile, so no template names a category.
+ */
+function inWords(widgets: WidgetSpec[], profile: Profile): WidgetSpec[] {
+  const words: Record<string, string> = {
+    dimensions: profile.dimensions.map((d) => d.label.toLowerCase().replace(/:.*$/, "")).join(", "),
+    entity: profile.terms.entity, offer: profile.terms.offer, offers: profile.terms.offers, commit: profile.terms.commit, committed: profile.terms.committed,
+  };
+  const fill = (t: string | undefined) => (t === undefined ? t : t.replace(/\{(dimensions|entity|offers?|commit(?:ted)?)\}/g, (_, k: string) => words[k] ?? ""));
+  return widgets.map((w) => ({ ...w, title: fill(w.title)!, subtitle: fill(w.subtitle), rationale: fill(w.rationale), content: fill(w.content), unit: fill(w.unit) }));
+}
 
 export interface BuiltTemplate {
   widgets: WidgetSpec[];
@@ -23,6 +39,12 @@ async function passes(cond: StarterCondition, focal?: string): Promise<{ ok: boo
  * dashboard onto an empty chart. `focal` builds it as if another tracked brand were "us".
  */
 export async function buildTemplateForWorkspace(id: TemplateId, opts: { focal?: string } = {}): Promise<BuiltTemplate> {
+  const built = await buildRaw(id, opts);
+  const industry = currentScope()?.industry;
+  return industry ? { ...built, widgets: inWords(built.widgets, getProfile(industry)) } : built;
+}
+
+async function buildRaw(id: TemplateId, opts: { focal?: string } = {}): Promise<BuiltTemplate> {
   if (id === "eran") return buildWithoutComments(ERAN_SECTIONS, opts.focal);
   if (id === "starter") return buildConditional(STARTER_SECTIONS, opts.focal);
   if (id === "tom") return buildConditional(TOM_SECTIONS, opts.focal);
