@@ -9,8 +9,9 @@ value is the list of rows. The files run to gigabytes, so they are read as a str
 Rows are mapped onto what the site already holds, so nothing is duplicated and existing labels stay:
   - a segment is matched to a brand of data/seed/catalog.json by its name, and takes the segment id
     that brand has in its seed pack;
-  - a post gets the id scripts/build_packs.py gave it (a hash of platform and platform post id), so
-    a post already in a pack is updated in place and keeps its theme and paid labels;
+  - a post already in a pack keeps the id it has there (it is found by its link), so it is updated
+    in place and keeps its theme and paid labels; a new post gets a hash of platform and platform
+    post id, as scripts/build_packs.py does;
   - a creator gets the pack's id the same way (creators are read first, so posts can point at them);
     a comment keeps the supplier's id.
 Comments carry the supplier's analysis in the columns scripts/build_seed.py uses.
@@ -75,11 +76,17 @@ norm = lambda s: "".join(ch for ch in s.lower() if ch.isalnum())
 catalog = json.load(open(os.path.join(SEED, "catalog.json"), encoding="utf-8"))
 brands = {}   # normalised name -> (industry, brand, pack segment id)
 packs = {}    # industry -> {post id: is_paid} for posts already in the pack
+by_url = {}   # (segment, url) -> the id a post already has in a pack
+def post_id(sid, platform, pk, url):
+    """The id a post has on the site: the one it already has when it is in a pack (found by its link, since one platform's ids differ between exports), else a hash of platform and platform post id."""
+    return by_url.get((sid, url)) or hid(CODE.get(platform, platform), str(pk))
 for ind in catalog["industries"]:
     if not ind.get("pack"): continue
     pack = json.load(gzip.open(os.path.join(SEED, "packs", ind["pack"] + ".json.gz"), "rt", encoding="utf-8"))
     seg_of = {s["brand"]: s["id"] for s in pack["segments"]}
     packs[ind["id"]] = {(p["segment_id"], p["post_id"]): bool(p.get("is_paid")) for p in pack["posts"]}
+    for p in pack["posts"]:
+        if p.get("url"): by_url[(p["segment_id"], p["url"])] = p["post_id"]
     for b in ind["brands"]:
         for n in {b["name"], b.get("source") or b["name"]}: brands[norm(n)] = (ind["id"], b["name"], seg_of[b["name"]])
 seg = {}      # export segment id -> (industry, brand, pack segment id)
@@ -158,8 +165,7 @@ for n, r in enumerate(stream("posts"), 1):
     s = seg.get(int(r["segment_id"]))
     if not s or (ONLY and s[0] != ONLY): continue
     industry, brand, sid = s
-    code = CODE.get(r["platform"], r["platform"])
-    pid = hid(code, str(r["platform_post_id"]))
+    pid = post_id(sid, r["platform"], r["platform_post_id"], r.get("url"))
     if (sid, pid) in seen: continue
     seen.add((sid, pid))
     fol = num(r.get("author_followers"))
@@ -191,7 +197,7 @@ for n, r in enumerate(stream("comments"), 1):
     s = seg.get(int(r["segment_id"]))
     if not s or (ONLY and s[0] != ONLY): continue
     industry, brand, sid = s
-    pid = hid(CODE.get(r["platform"], r["platform"]), str(r["platform_post_id"]))
+    pid = post_id(sid, r["platform"], r["platform_post_id"], r.get("post_url"))
     if (sid, pid) not in post_keys: orphans += 1; continue
     a = jload(r.get("analysis_json"))
     pi, ob, cm, lo, fq, fr = (g(a, k) or {} for k in ("purchase_intent", "objection", "competitor_mention", "loyalty", "faq_gap", "feature_request"))
