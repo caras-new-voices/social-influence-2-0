@@ -245,6 +245,49 @@ export async function importBatch(input: ImportInput): Promise<ImportResult> {
   return { import: rec, events };
 }
 
+/**
+ * Loads a drop too large to hold in memory as one batch (a full export of an industry). `feed` is
+ * handed a `push` to call with a few thousand rows at a time, in the order segments, posts,
+ * comments, influencers. It is one import: one `imports` row, one round of labelling and one set
+ * of period events at the end. Idempotent like importBatch.
+ */
+export async function importLarge(source: string, feed: (push: (table: DatasetTable, rows: Row[]) => Promise<void>) => Promise<void>, log: (m: string) => void = () => {}): Promise<ImportResult> {
+  await ensureReady();
+  const db = await getDb();
+  const before = await getCoverage();
+  const [row] = await db.query<{ id: number }>(`INSERT INTO imports (source, status) VALUES ($1, 'running') RETURNING id`, [source]);
+  const importId = Number(row.id);
+  const total: Record<DatasetTable, UpsertCount> = { segments: { added: 0, updated: 0, skipped: 0 }, posts: { added: 0, updated: 0, skipped: 0 }, comments: { added: 0, updated: 0, skipped: 0 }, influencers: { added: 0, updated: 0, skipped: 0 } };
+  try {
+    const brandRows = await db.query<{ id: number; brand: string }>(`SELECT id, brand FROM segments`);
+    const brands = new Map(brandRows.map((b) => [Number(b.id), b.brand]));
+    await feed(async (table, rows) => {
+      const c = await upsert(table, rows, brands);
+      total[table].added += c.added; total[table].updated += c.updated; total[table].skipped += c.skipped;
+    });
+    const { segments: segs, posts, comments, influencers: infl } = total;
+    const skipped = posts.skipped + comments.skipped + infl.skipped + segs.skipped;
+    const notes = [`segments ${segs.added + segs.updated}, posts +${posts.added}/~${posts.updated}, comments +${comments.added}/~${comments.updated}, influencers +${infl.added}/~${infl.updated}`, skipped ? `${skipped} rows skipped (missing key columns)` : ""].filter(Boolean).join("; ");
+    const [range] = await db.query<{ a: string | null; b: string | null }>(`SELECT min(published_at)::date::text AS a, max(published_at)::date::text AS b FROM posts_raw`);
+    await db.query(
+      `UPDATE imports SET status = 'done', finished_at = now(), covers_from = $10, covers_to = $11, posts_added = $2, posts_updated = $3, comments_added = $4, comments_updated = $5,
+         influencers_added = $6, influencers_updated = $7, segments_upserted = $8, notes = $9 WHERE id = $1`,
+      [importId, posts.added, posts.updated, comments.added, comments.updated, infl.added, infl.updated, segs.added + segs.updated, notes, range?.a ?? null, range?.b ?? null],
+    );
+    log(notes);
+  } catch (e) {
+    await db.query(`UPDATE imports SET status = 'failed', finished_at = now(), notes = $2 WHERE id = $1`, [importId, (e as Error).message.slice(0, 2000)]).catch(() => {});
+    throw e;
+  }
+  await loadWorkspace(db);
+  // Labels and corrections for what arrived; a large drop may need further rounds (the upkeep job runs them).
+  await classifyPosts(db, 600_000, log).catch((e: Error) => console.error("[themes] classification after import failed:", e.message));
+  const after = await getCoverage();
+  const events = await detectPeriodEvents(before, after, importId);
+  const [rec] = await db.query<ImportRecord>(`${IMPORT_SELECT} WHERE id = $1`, [importId]);
+  return { import: rec, events };
+}
+
 const IMPORT_SELECT = `SELECT id::int AS id, received_at, finished_at, source, covers_from::text AS covers_from, covers_to::text AS covers_to,
   posts_added, posts_updated, comments_added, comments_updated, influencers_added, influencers_updated, segments_upserted, status, notes FROM imports`;
 
