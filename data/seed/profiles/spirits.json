@@ -1,0 +1,87 @@
+{
+ "industry": "spirits",
+ "status": "draft",
+ "drafted_by": "gpt-5.5",
+ "drafted": "2026-11-30",
+ "terms": {
+  "entity": "brand",
+  "offer": "drink",
+  "offers": "drinks",
+  "commit": "buy",
+  "committed": "bought"
+ },
+ "dimensions": [
+  {
+   "key": "taste",
+   "label": "Taste and finish",
+   "about": "How the drink tastes neat or in a cocktail: smooth, spicy, sweet, dark, fruity, underwhelming, delicious, nose, palate, finish and whether the flavor lives up to the hype; this does not include whether the bottle was worth the price."
+  },
+  {
+   "key": "price",
+   "label": "Price and value",
+   "about": "MSRP, secondary pricing, bar pricing, happy-hour deals, whether something is overpriced, a good buy, a pass, or good bang for the buck; this does not include whether people can actually find it."
+  },
+  {
+   "key": "availability",
+   "label": "Finding the bottle",
+   "about": "How hard it is to get: allocations, lotteries, store drops, sold out releases, hunting, local availability, where someone found it, and whether people need help getting one; this does not include judging the liquid once they have it."
+  },
+  {
+   "key": "specs",
+   "label": "Age, proof and batch",
+   "about": "The product facts people use to compare bottles: age statement, proof, cask strength, barrel proof, mash bill, batch number, single barrel, store pick, limited release and size; this is the spec sheet, not whether the drink tastes good."
+  },
+  {
+   "key": "serve",
+   "label": "Serve and mix",
+   "about": "How people drink it: neat, on the rocks, in Old Fashioneds, margaritas or shots, with soda, paired with cigars or food, and cocktail recipes; this does not cover general flavor notes unless they are about a specific serve."
+  },
+  {
+   "key": "authenticity",
+   "label": "Brand and credibility",
+   "about": "Whether the brand or release feels real, earned and credible: distillery history, heritage, marketing claims, snob appeal, flavored bourbon doubts, gimmicks, and whether the story behind the bottle matters."
+  }
+ ],
+ "buying": "Commitment comments usually sound like bottle hunting: people ask where it was found, say they need to get their hands on one, ask someone to save them a pour, say they just picked one up, or decide they will pull the trigger if they see it at a reasonable price.",
+ "harm": {
+  "applies": true,
+  "kinds": [
+   {
+    "key": "driving",
+    "label": "Drunk driving",
+    "about": "Comments call out drinking and driving as dangerous, including direct concern that drunk driving kills people or that someone appeared to admit doing it."
+   },
+   {
+    "key": "stomach",
+    "label": "Stomach reaction",
+    "about": "People mention high-proof bourbon causing heartburn after a few pours or food and drinks not agreeing with their stomach."
+   },
+   {
+    "key": "overdoing",
+    "label": "Too much drinking",
+    "about": "Some comments frame getting drunk, drinking alone, or having too many pours as something to watch, even when no specific injury is reported."
+   },
+   {
+    "key": "worry",
+    "label": "Safety worry",
+    "about": "General caution without a reported harm, such as telling people to drive safe, drink with friends, or implying less alcohol would be better for people."
+   }
+  ]
+ },
+ "notes": "The sample is very noisy: many posts are sports, podcasts, events or creator content where the tracked brand is only a sponsor or a happy-hour line item. The useful comments skew heavily toward bourbon and whiskey collectors, with much less real discussion of tequila and RTD taste beyond specials, cocktails and a few -196/On The Rocks reactions. I treated bottle hunting, allocated releases and secondary pricing as central because those came up repeatedly in the product-relevant comments.",
+ "fit": {
+  "sample": 500,
+  "judging": 124,
+  "fit_none_of_them": 1,
+  "shares": {
+   "taste": 45,
+   "price": 23,
+   "availability": 29,
+   "specs": 5,
+   "serve": 16,
+   "authenticity": 5
+  },
+  "model": "gpt-5.4",
+  "measured": "2026-11-30"
+ }
+}

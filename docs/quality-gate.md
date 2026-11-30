@@ -283,7 +283,20 @@ The owner sent the supplier's full database export for the nine industries other
 - **The two-step reader against the first labels** (hair removal, two samples of 600): about the brand or not 93%, attribute 88% and 95%, buying signal 93% and 96%, product line 86% and 89%. It finds about one brand comment in ten fewer than the first labels. Sending every doubtful comment to the strict reading was tried: it cost nearly as much as reading everything and found no more.
 - The owner chose: spirits first, the cheaper reading, and loading through the import address.
 
+### Each category in its own words: spirits (30 November 2026)
+
+The owner opened a spirits dashboard and read "Efficacy: does it work". The six attributes are how a razor is judged, and they were written into the reader, so spirits comments were sorted into the wrong boxes as well as labelled with the wrong words. Plan: `docs/category-language-plan.md`. Built so far: the mechanism, and spirits end to end.
+
+- **A profile per category** gives it its own dimensions, terms, buying signal and kinds of harm. The reader, the boxes and the Method page read it.
+- **Spirits, drafted from its own comments:** taste and finish, price and value, finding the bottle, age, proof and batch, serve and mix, brand and credibility. Of 124 sampled comments that judge the drink on something specific, 1 fits none of the six. It is a draft: nobody who works in spirits has read it.
+- **On the test copy:** the comments already read were read again in the new list. 406 found a dimension, against 198 under the old six. The spirits answer box now leads with taste and finish as what people praise and price as what they object to.
+- **Hair removal is unchanged:** its profile is the original six, its reader keeps the original wording, and the number check matches 1,131 of 1,131 on both databases.
+- Template check passes for Venus, a spirits brand and a sleep technology brand.
+
+Not done yet from the plan: the words beyond the dimensions ("product", "buying") for categories that are not products, such as destinations and teams; which boxes apply to which category; profiles for the other eight industries; a judge on the new dimensions.
+
 ### Not verified
+- The spirits profile is a model's draft. Its dimensions have not been checked by a judge or read by a person who knows the category.
 - Paid posts, loyalty and safety count only comments the supplier tagged. What it missed is not counted, so every figure is a floor. Nobody has measured how much it misses.
 - The creator rows for paid posts rest on 3 to 7 comments each.
 - Share links and the passcode were tested on the test copy. On the live site the passcode cannot be tested until it is set.

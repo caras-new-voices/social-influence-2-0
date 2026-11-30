@@ -1,0 +1,25 @@
+{
+ "industry": "hair-removal",
+ "status": "in use",
+ "note": "The dimensions the dashboard was first built on (the six attributes of the brief). The wording of each is what the first labels were read with: do not change it without reading the comments again.",
+ "terms": { "entity": "brand", "offer": "product", "offers": "products", "commit": "buy", "committed": "bought" },
+ "dimensions": [
+  { "key": "price", "label": "Price and value", "about": "What it costs or whether it is worth the money: too expensive, cheap, a good deal, worth it, a discount. Calling a brand \"premium\" or \"luxury\" without a view on the cost does not count." },
+  { "key": "efficacy", "label": "Efficacy: does it work", "about": "How well it does its main job, the result it gives." },
+  { "key": "ease", "label": "Ease of use", "about": "How easy, quick, comfortable or convenient it is to use or handle." },
+  { "key": "durability", "label": "Durability", "about": "How long the product, its parts, its battery or its result last; breaking or wearing out." },
+  { "key": "safety", "label": "Safety and comfort", "about": "Harm or gentleness to the user: irritation, injury, pain, allergy, ingredients as a health worry." },
+  { "key": "service", "label": "Service and availability", "about": "Getting it or getting help: where it is sold, stock, delivery, a subscription, customer service, returns, a code that does not work." }
+ ],
+ "buying": "A comment that signals a purchase being considered or just made: asks where to get it, what it costs, for a link or a code; says they need it, want it, will buy it or try it, are ordering it, or just ordered or bought it.",
+ "harm": {
+  "applies": true,
+  "kinds": [
+   { "key": "irritation", "label": "Irritation or a reaction", "about": "A reaction that is not an injury: redness, itching, a rash, bumps, burning, soreness." },
+   { "key": "injury", "label": "Injury", "about": "Damage to the body: a cut, bleeding, a burn that damaged the skin, a scar." },
+   { "key": "pain", "label": "Pain", "about": "It hurts to use, with no injury or reaction described." },
+   { "key": "allergy", "label": "Allergy", "about": "An allergic reaction or an intolerance." },
+   { "key": "worry", "label": "A worry, no harm reported", "about": "A fear or a question about safety with no harm reported." }
+  ]
+ }
+}

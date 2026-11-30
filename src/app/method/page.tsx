@@ -2,6 +2,7 @@ import { Shell } from "@/components/Shell";
 import { getCatalog } from "@/lib/catalog";
 import { getDb } from "@/lib/db";
 import { ACCURACY_JUDGE, LIMITS, MEASURES, THRESHOLDS, readAccuracy } from "@/lib/method";
+import { getProfile } from "@/lib/profiles";
 import { ensureReady } from "@/lib/schema";
 import "@/app/data/data.css";
 import "./method.css";
@@ -47,6 +48,8 @@ export default async function MethodPage() {
   const rows = await coverage().catch((e) => { console.error("[method] coverage failed:", (e as Error).message); return null; });
   const { pass: PASS_MARK, lines: ACCURACY } = readAccuracy();
   const names = new Map(getCatalog().industries.map((i) => [i.id, i.name]));
+  // Each category's own dimensions; the ones with a profile of their own first.
+  const profiles = getCatalog().industries.map((i) => ({ ...getProfile(i.id), name: i.name })).sort((a, b) => Number(a.status === "default") - Number(b.status === "default"));
   return (
     <Shell title="Method">
       <div className="ds method">
@@ -114,6 +117,17 @@ export default async function MethodPage() {
             </table>
           </div>
           <p className="im-text-description">The arithmetic is checked separately: 1,131 numbers on the default dashboard are worked out a second time from the raw files, without the dashboard&apos;s own queries, and must match.</p>
+        </section>
+
+        <section className="ds__section">
+          <h2 className="im-text-header">How each category is judged</h2>
+          <p className="im-text-description">People judge a razor, a whiskey and a holiday island on different things. Each category has its own list of dimensions, drawn from its own comments, and the comment boxes sort praise and objections by that list. A list marked draft was written by a model from a sample of the category&apos;s comments and has not yet been read by someone who knows the category.</p>
+          {profiles.map((p) => (
+            <div key={p.industry} className="im-card im-card--pad" style={{ marginBottom: "0.75rem" }}>
+              <p><b>{p.name}</b> <span className={`im-badge ${p.status === "draft" ? "im-badge-warning" : ""}`}>{p.status === "draft" ? "Draft" : p.status === "default" ? "General list, not its own yet" : "In use"}</span>{p.fit ? <span className="im-text-description"> · of {p.fit.judging} sampled comments that judge the {p.terms.offer}, {p.fit.fit_none_of_them} fit none of these</span> : null}</p>
+              <ul className="method__limits">{p.dimensions.map((d) => <li key={d.key}><b>{d.label.replace(/:.*$/, "")}.</b> {d.about}</li>)}</ul>
+            </div>
+          ))}
         </section>
 
         <section className="ds__section">
