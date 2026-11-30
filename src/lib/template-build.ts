@@ -6,6 +6,7 @@ import { buildTemplate, ERAN_SECTIONS, layoutSections, type TemplateId, type Tem
 import type { WidgetSpec } from "./widgets";
 import { getProfile, type Profile } from "./profiles";
 import { currentScope } from "./scope";
+import { inVoice } from "./wording";
 
 /**
  * Writes a template's text in the words of the dashboard's category. Template text may carry
@@ -17,7 +18,8 @@ function inWords(widgets: WidgetSpec[], profile: Profile): WidgetSpec[] {
     dimensions: profile.dimensions.map((d) => d.label.toLowerCase().replace(/:.*$/, "")).join(", "),
     entity: profile.terms.entity, offer: profile.terms.offer, offers: profile.terms.offers, commit: profile.terms.commit, committed: profile.terms.committed,
   };
-  const fill = (t: string | undefined) => (t === undefined ? t : t.replace(/\{(dimensions|entity|offers?|commit(?:ted)?)\}/g, (_, k: string) => words[k] ?? ""));
+  // The tokens first, then the general wording (brand, product, buying) in the category's terms.
+  const fill = (t: string | undefined) => (t === undefined ? t : inVoice(t, profile.terms).replace(/\{(dimensions|entity|offers?|commit(?:ted)?)\}/g, (_, k: string) => words[k] ?? ""));
   return widgets.map((w) => ({ ...w, title: fill(w.title)!, subtitle: fill(w.subtitle), rationale: fill(w.rationale), content: fill(w.content), unit: fill(w.unit) }));
 }
 

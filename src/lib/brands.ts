@@ -30,6 +30,8 @@ export interface Workspace {
   scope?: DashboardScope | null;
   /** False when none of the brands has audience comments (posts-only data). */
   hasComments?: boolean;
+  /** The category's own words for a tracked name, what it offers and what people do to commit (voice.ts). */
+  terms?: import("./wording").Terms;
   /** Set on a shared, read-only page: boxes are asked for through the share link, which can read nothing else. */
   shareToken?: string;
 }

@@ -201,6 +201,14 @@
    "sample": "300 comments",
    "scope": "Hair removal and shaving",
    "measured": "26 November 2026"
+  },
+  {
+   "key": "dimension-spirits",
+   "what": "The dimension a brand comment speaks to, in the category's own list (or none)",
+   "agreement": 84,
+   "sample": "300 comments",
+   "scope": "Spirits and ready-to-drink",
+   "measured": "30 November 2026"
   }
  ]
 }

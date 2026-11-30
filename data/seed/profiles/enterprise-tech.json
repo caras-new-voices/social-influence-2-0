@@ -1,0 +1,94 @@
+{
+ "industry": "enterprise-tech",
+ "status": "draft",
+ "drafted_by": "gpt-5.5",
+ "drafted": "2026-11-30",
+ "terms": {
+  "entity": "vendor",
+  "offer": "platform",
+  "offers": "platforms",
+  "commit": "adopt",
+  "committed": "adopted",
+  "intent": "adoption intent"
+ },
+ "dimensions": [
+  {
+   "key": "workflow",
+   "label": "Workflow value",
+   "about": "People judge whether the platform actually helps them get work done: automating reports, building agents, managing email, shipping code, preparing quotes, or making dashboards faster; this is about business usefulness, not whether the model is smart in isolation."
+  },
+  {
+   "key": "aiquality",
+   "label": "AI quality",
+   "about": "This covers how good the AI, agents, copilots, and models seem to be: accuracy, reasoning, voice quality, coding help, benchmarks, readiness for prime time, and whether it feels like hype or slop; it does not include privacy or security fears."
+  },
+  {
+   "key": "price",
+   "label": "Cost and licensing",
+   "about": "People talk a lot about subscriptions, token spend, credits, paid plans, cloud bills, licensing traps, and whether a tool is too expensive for what it does."
+  },
+  {
+   "key": "security",
+   "label": "Security and trust",
+   "about": "This includes privacy, governance, sensitive data, phishing, malware, agent injection, patches, public cloud misconfigurations, and whether a vendor can be trusted with enterprise data; it is separate from ordinary bugs or performance problems."
+  },
+  {
+   "key": "reliability",
+   "label": "Performance and stability",
+   "about": "People judge lag, memory use, uptime, crashes, broken updates, missing features, install errors, disaster recovery, and whether the platform keeps working under real workloads."
+  },
+  {
+   "key": "ecosystem",
+   "label": "Ecosystem fit",
+   "about": "This covers how well the platform fits with Office, Teams, SharePoint, Azure, AWS, Google Workspace, Windows, Linux, Android, Samsung, BI tools, and existing business software; it is about compatibility and lock-in, not price."
+  },
+  {
+   "key": "rollout",
+   "label": "Implementation support",
+   "about": "People value practical architecture guidance, migration help, certifications, tutorials, training, and honest deployment trade-offs, and they criticize vendors that oversell an easy rollout or leave teams to struggle."
+  }
+ ],
+ "buying": "A commitment signal usually sounds like someone asking about price, credits, plans, compatibility, migration, or setup, or saying they signed up, paid for a plan, moved workloads, bought the device/license, or are using the stack at work.",
+ "harm": {
+  "applies": true,
+  "kinds": [
+   {
+    "key": "cybercrime",
+    "label": "Fraud and hacking",
+    "about": "People worry about phishing, malware, account theft, prompt injection, exposed cloud storage, and AI making attacks faster or harder to defend against."
+   },
+   {
+    "key": "weaponization",
+    "label": "AI in warfare",
+    "about": "Some comments fear AI being used for surveillance, targeting, autonomous weapons, or real-world violence against civilians and aid workers."
+   },
+   {
+    "key": "surveillance",
+    "label": "Tracking and control",
+    "about": "People raise worries about spying, virtual IDs, data collection, discriminatory suppression, and platforms being used to monitor or control users."
+   },
+   {
+    "key": "worry",
+    "label": "General AI danger",
+    "about": "Some comments do not report a specific incident but express broad fear that AI, data centers, or big tech power could become unsafe, uncontrollable, or harmful to society."
+   }
+  ]
+ },
+ "notes": "The sample is very noisy: many captions and comments are about sports, politics, entertainment, consumer devices, or creator production rather than enterprise cloud buying. Microsoft is heavily overrepresented, and much of the Microsoft discussion is Windows, Office, Copilot, and productivity rather than Azure specifically. Oracle, IBM, AWS, and Google Cloud appear enough to show themes, but their samples are thinner and skew toward AI, data centers, implementation, and market commentary.",
+ "fit": {
+  "sample": 400,
+  "judging": 82,
+  "fit_none_of_them": 8,
+  "shares": {
+   "workflow": 14,
+   "aiquality": 11,
+   "price": 6,
+   "security": 14,
+   "reliability": 18,
+   "ecosystem": 8,
+   "rollout": 3
+  },
+  "model": "gpt-5.4",
+  "measured": "2026-11-30"
+ }
+}

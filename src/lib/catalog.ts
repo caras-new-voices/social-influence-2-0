@@ -1,3 +1,4 @@
+import { getProfile } from "./profiles";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -84,6 +85,7 @@ export function workspaceFor(scope: DashboardScope | null): Workspace {
     industry: { id: ind.id, name: ind.name, live: ind.live },
     scope,
     hasComments: rows.some((b) => b.comments > 0),
+    terms: getProfile(ind.id).terms,
   };
 }
 

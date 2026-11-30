@@ -1,0 +1,99 @@
+{
+ "industry": "nfl-new-york",
+ "status": "draft",
+ "drafted_by": "gpt-5.5",
+ "drafted": "2026-11-30",
+ "terms": {
+  "entity": "team",
+  "offer": "season",
+  "offers": "seasons",
+  "commit": "support",
+  "committed": "supported",
+  "intent": "fan commitment"
+ },
+ "dimensions": [
+  {
+   "key": "offense",
+   "label": "Offensive performance",
+   "about": "Comments judge quarterback play, receivers, backs, offensive line, play calling on offense, scoring chances, turnovers, drops, sacks taken and whether the unit can actually move the ball; this is about on-field execution, not who should be cut or signed."
+  },
+  {
+   "key": "roster",
+   "label": "Roster decisions",
+   "about": "Comments debate depth charts, cuts, signings, trades, draft picks, position battles, backups, practice squad choices and whether a player should stay or go; this is about personnel decisions, not how a unit performed in a game."
+  },
+  {
+   "key": "health",
+   "label": "Player availability",
+   "about": "Comments focus on injuries, concussion checks, IR, preseason risk, players staying healthy and whether someone will be ready for Week 1; this does not include normal criticism of talent or effort when healthy."
+  },
+  {
+   "key": "outlook",
+   "label": "Season expectations",
+   "about": "Comments predict records, playoffs, Super Bowl hopes, rebuild progress, whether the team will be hard to watch, and whether preseason signs are real; this is the overall forecast, not one player’s scouting report."
+  },
+  {
+   "key": "coaching",
+   "label": "Coaching and management",
+   "about": "Comments judge head coaches, coordinators, schemes, front office moves, owner meddling and whether the staff is developing players or hurting the team; this does not include player execution unless the blame is put on coaching."
+  },
+  {
+   "key": "defense",
+   "label": "Defensive strength",
+   "about": "Comments judge pass rush, cornerback play, run defense, sacks, linebacker play, defensive depth and whether the unit can carry the team; this is on-field defense, not injury availability or roster transactions."
+  },
+  {
+   "key": "identity",
+   "label": "Fan identity",
+   "about": "Comments show loyalty, rivalry talk, nostalgia, jerseys, colors, old highlights, game attendance and phrases like Go Big Blue or Go Jets; this is about belonging to the fan base, not analysis of the roster."
+  }
+ ],
+ "buying": "A commitment signal usually sounds like a fan saying they are locked in for the season, asking about tickets, jerseys or how to watch, saying they have been a fan for years, or posting Go Jets/Go GMen while planning to attend, watch or rep the team.",
+ "harm": {
+  "applies": true,
+  "kinds": [
+   {
+    "key": "concussion",
+    "label": "Head and concussion",
+    "about": "Fans talk about players being hit hard, lying motionless, going to the tent, concussion tests, scrambled brains and worry that repeated hits could change a player’s career."
+   },
+   {
+    "key": "seasonending",
+    "label": "Season-ending injuries",
+    "about": "Comments mention torn ACLs, injured reserve, players missing the season or missing months, and how one injury can change the team’s plans."
+   },
+   {
+    "key": "softtissue",
+    "label": "Soft-tissue setbacks",
+    "about": "Fans discuss hamstrings, calves, back and leg issues, players coming back too soon, and whether those injuries will linger into the season."
+   },
+   {
+    "key": "contact",
+    "label": "Dangerous contact",
+    "about": "Comments worry about violent hits, cheap shots, players getting killed or crippled, quarterbacks taking too many hits, and whether preseason or practice contact is worth the risk."
+   },
+   {
+    "key": "worry",
+    "label": "Stay healthy worry",
+    "about": "Some comments do not report a specific injury but say things like stay healthy, injury magnet, bubble wrap him, or fear that a key player will get hurt right away."
+   }
+  ]
+ },
+ "notes": "The sample is very preseason and training-camp heavy, so injuries, depth charts, roster cuts and optimism/panic are louder than they would be in a midseason sample. There is also a lot of noise from fantasy football, gaming, baseball and unrelated creator content, plus some captions use clearly incorrect or fictional team details; the profile follows how commenters talked, not factual NFL accuracy.",
+ "fit": {
+  "sample": 400,
+  "judging": 214,
+  "fit_none_of_them": 7,
+  "shares": {
+   "offense": 46,
+   "roster": 49,
+   "health": 20,
+   "outlook": 31,
+   "coaching": 29,
+   "defense": 8,
+   "identity": 24
+  },
+  "model": "gpt-5.4",
+  "measured": "2026-11-30"
+ }
+}

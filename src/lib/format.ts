@@ -1,3 +1,5 @@
+import { getWorkspace } from "./brands";
+import { inVoice } from "./wording";
 export type NumberFormat = "number" | "compact" | "percent" | "currency" | "decimal" | "ratio" | "points";
 export const NUMBER_FORMATS: NumberFormat[] = ["number", "compact", "percent", "currency", "decimal", "ratio", "points"];
 
@@ -134,8 +136,9 @@ function trim(x: number): string {
   return x >= 100 ? x.toFixed(0) : x.toFixed(1).replace(/\.0$/, "");
 }
 
+/** A column name as a heading, in the words of the page's category (voice.ts). */
 export function prettyKey(k: string): string {
-  return k.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+  return inVoice(k.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()), getWorkspace().terms);
 }
 
 export function isNumericColumn(rows: Record<string, unknown>[], key: string): boolean {
