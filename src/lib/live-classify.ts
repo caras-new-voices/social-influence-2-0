@@ -30,6 +30,14 @@ const MODEL = () => process.env.CLASSIFY_MODEL?.trim() || "gpt-5.4";
 const FIRST_MODEL = () => process.env.CLASSIFY_FIRST_MODEL?.trim() || "gpt-5.4-mini";
 /** The most rows read in one day, so a mistaken import cannot run up a large bill. */
 const DAILY_LIMIT = () => Number(process.env.CLASSIFY_DAILY_LIMIT ?? 100000) || 100000;
+/**
+ * Time kept in hand. A request to the model takes 10 to 30 seconds and is given up on at 40; a round is
+ * several of them one after another. No request starts with less than MARGIN left and no round with less
+ * than ROUND, so a run ends inside its budget. A run that overruns is cut off by the host before it can
+ * start the next one, and the reading then stops until the daily job.
+ */
+const MARGIN_MS = 30_000;
+const ROUND_MS = 50_000;
 const POST_BATCH = 20;
 const COMMENT_BATCH = 30;
 const PARALLEL = 6;
@@ -372,7 +380,7 @@ async function readCommentsInSteps(
   opts: { onFail?: (e: Error) => void; left?: () => number } = {},
 ): Promise<number> {
   const onFail = opts.onFail ?? (() => {});
-  const hasTime = () => !opts.left || opts.left() > 20_000;
+  const hasTime = () => !opts.left || opts.left() > MARGIN_MS;
   let done = 0;
   const strict: CommentRow[] = [];
   await inParallel(chunks(rows, SORT_BATCH), PARALLEL, async (batch) => {
@@ -548,12 +556,12 @@ export async function readNewRows(db: Db, budgetMs: number, log: (m: string) => 
   const started = Date.now();
   const left = () => budgetMs - (Date.now() - started);
   let allowance = DAILY_LIMIT() - (await readToday(db));
-  const client = new OpenAI({ apiKey: openAiKey(), maxRetries: 2, timeout: 90_000 });
+  const client = new OpenAI({ apiKey: openAiKey(), maxRetries: 1, timeout: 40_000 });
   const model = MODEL();
   const done = { posts: 0, comments: 0, failed: 0 };
   let note: string | undefined;
   for (const w of waiting) {
-    if (left() < 20_000) break;
+    if (left() < ROUND_MS) break;
     if (allowance <= 0) { note = `The limit of ${DAILY_LIMIT()} readings in a day is reached; the rest wait until tomorrow.`; break; }
     const [ind] = await db.query<Industry>(`SELECT id, name, category FROM industries WHERE id = $1`, [w.industry]);
     if (!ind) continue;
@@ -564,12 +572,12 @@ export async function readNewRows(db: Db, budgetMs: number, log: (m: string) => 
     const spend: Spend = { input: 0, output: 0, cached: 0, calls: 0, started: Date.now() };
     let wrote = false;
     // Posts, a few hundred at a time so progress is kept if the run is cut short.
-    while (left() > 20_000 && allowance > 0) {
+    while (left() > ROUND_MS && allowance > 0) {
       const rows = await db.query<PostRow>(`SELECT p.segment_id, p.post_id, p.brand, p.platform, left(p.text, 600) AS text ${PENDING_POSTS} ORDER BY p.segment_id, p.post_id LIMIT $2`, [ind.id, Math.min(POST_BATCH * PARALLEL * 2, allowance)]);
       if (!rows.length) break;
       let got = 0;
       await inParallel(chunks(rows, POST_BATCH), PARALLEL, async (batch) => {
-        if (left() < 5_000) return;
+        if (left() < MARGIN_MS) return;
         try {
           const read = await readPosts(client, ind, l, batch, spend);
           await storePosts(db, read, model, l.profile.version);
@@ -584,7 +592,7 @@ export async function readNewRows(db: Db, budgetMs: number, log: (m: string) => 
     }
     const [postsLeft] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${PENDING_POSTS}`, [ind.id]);
     // Comments only once the industry's posts are read.
-    while (!Number(postsLeft.n) && left() > 20_000 && allowance > 0) {
+    while (!Number(postsLeft.n) && left() > ROUND_MS && allowance > 0) {
       const rows = await db.query<CommentRow>(
         `SELECT c.segment_id, c.comment_id, c.post_id, c.brand, left(c.text, 400) AS text, (c.feature_request_type IS NOT NULL) AS tagged_wish, (c.partnership_perception IS NOT NULL) AS tagged_ad, (c.loyalty_type IS NOT NULL) AS tagged_loyalty, (c.safety_complaint_type IS NOT NULL) AS tagged_safety,
                 (SELECT left(p.text, 300) FROM posts_raw p WHERE p.segment_id = c.segment_id AND p.post_id = c.post_id) AS caption,
@@ -640,7 +648,7 @@ export async function rereadDimensions(db: Db, budgetMs: number, log: (m: string
   const left = () => budgetMs - (Date.now() - started);
   const out: RereadResult = { comments: 0, posts: 0, left: 0 };
   const inds = await db.query<Industry>(`SELECT id, name, category FROM industries ORDER BY sort, id`);
-  const client = liveReadingEnabled() ? new OpenAI({ apiKey: openAiKey(), maxRetries: 2, timeout: 90_000 }) : null;
+  const client = liveReadingEnabled() ? new OpenAI({ apiKey: openAiKey(), maxRetries: 1, timeout: 40_000 }) : null;
   for (const ind of inds) {
     const seg = `segment_id IN (SELECT id FROM segments_raw WHERE industry = $1)`;
     const l = await lists(db, ind);
@@ -680,7 +688,7 @@ export async function rereadDimensions(db: Db, budgetMs: number, log: (m: string
     const spend: Spend = { input: 0, output: 0, cached: 0, calls: 0, started: Date.now() };
     let wrote = false;
     // --- comments: the dimension, on two readings that must agree
-    while (waiting.comments > 0 && left() > 20_000) {
+    while (waiting.comments > 0 && left() > ROUND_MS) {
       const rows = await db.query<{ segment_id: number; comment_id: number | string; text: string | null; caption: string | null; wish_attribute: string | null; safety_issue: string | null }>(
         `SELECT l.segment_id, l.comment_id, left(c.text, 300) AS text, l.wish_attribute, l.safety_issue,
                 (SELECT left(p.text, 250) FROM posts_raw p WHERE p.segment_id = l.segment_id AND p.post_id = c.post_id) AS caption
@@ -695,7 +703,7 @@ export async function rereadDimensions(db: Db, budgetMs: number, log: (m: string
       );
       let got = 0;
       await inParallel(chunks(rows, SORT_BATCH), PARALLEL, async (batch) => {
-        if (left() < 10_000) return;
+        if (left() < MARGIN_MS) return;
         try {
           const payload = batch.map((c, i) => ({ i, caption: c.caption ?? "", comment: c.text ?? "" }));
           const [one, two] = await Promise.all([ask(client, verifySystem(ind, l), payload, VERIFY_SCHEMA(l), spend), ask(client, verifySystem(ind, l), payload, VERIFY_SCHEMA(l), spend)]);
@@ -728,7 +736,7 @@ export async function rereadDimensions(db: Db, budgetMs: number, log: (m: string
       out.comments += got; waiting.comments -= got; wrote = true;
     }
     // --- posts: what the caption claims, in the new list (the old claims stay until the new ones are in)
-    while (waiting.posts > 0 && left() > 20_000) {
+    while (waiting.posts > 0 && left() > ROUND_MS) {
       const rows = await db.query<{ segment_id: number; post_id: number | string; brand: string; text: string | null }>(
         `SELECT l.segment_id, l.post_id, p.brand, left(p.text, 500) AS text FROM live_post_labels l LEFT JOIN posts_raw p ON p.segment_id = l.segment_id AND p.post_id = l.post_id
           WHERE l.${seg} AND l.${stale} ORDER BY l.tries, l.segment_id, l.post_id LIMIT $3`,
@@ -741,7 +749,7 @@ export async function rereadDimensions(db: Db, budgetMs: number, log: (m: string
       );
       let got = 0;
       await inParallel(chunks(rows, POST_BATCH), PARALLEL, async (batch) => {
-        if (left() < 10_000) return;
+        if (left() < MARGIN_MS) return;
         try {
           const answers = await ask(client, claimsSystem(ind, l), batch.map((p, i) => ({ i, brand: p.brand ?? "", text: p.text ?? "" })), schema("post_claims", { claims: { type: "array", items: str(l.dims) } }), spend);
           if (!answers.length) throw new Error("an empty answer");
@@ -778,7 +786,7 @@ export async function previewReading(db: Db, industryId: string, posts: Array<{ 
   const [ind] = await db.query<Industry>(`SELECT id, name, category FROM industries WHERE id = $1`, [industryId]);
   if (!ind) throw new Error("Unknown industry");
   const l = await lists(db, ind);
-  const client = new OpenAI({ apiKey: openAiKey(), maxRetries: 2, timeout: 90_000 });
+  const client = new OpenAI({ apiKey: openAiKey(), maxRetries: 1, timeout: 40_000 });
   const spend: Spend = { input: 0, output: 0, cached: 0, calls: 0, started: Date.now() };
   const out = { posts: [] as PostReading[], comments: [] as CommentReading[] };
   if (posts.length) {
