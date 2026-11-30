@@ -113,6 +113,7 @@ const N_BC: StarterCondition = { sql: `SELECT count(*)::int AS n FROM brand_comm
 const N_PAID: StarterCondition = { sql: `SELECT count(*)::int AS n FROM posts_all WHERE brand = focal_brand() AND is_paid`, min: 20, what: "posts with a paid disclosure" };
 const N_AD_VIEWS: StarterCondition = { sql: `SELECT count(*)::int AS n FROM comments_all WHERE ad_view IS NOT NULL`, min: 30, what: "comments reacting to a post being paid" };
 const N_LOYALTY: StarterCondition = { sql: `SELECT count(*)::int AS n FROM brand_comments_all WHERE brand = focal_brand() AND loyalty IS NOT NULL`, min: 20, what: "comments showing loyalty to our brand" };
+const N_LOYALTY_LINES: StarterCondition = { sql: `SELECT count(*)::int AS n FROM (SELECT 1 FROM brand_comments_all WHERE product IS NOT NULL AND loyalty IS NOT NULL GROUP BY brand, product HAVING count(*) >= 3) x`, min: 1, what: "product line with 3 or more loyalty comments" };
 const N_SAFETY: StarterCondition = { sql: `SELECT count(*)::int AS n FROM brand_comments_all WHERE safety_issue IS NOT NULL AND safety_own`, min: 20, what: "comments reporting a harm or a safety worry" };
 /** Read a second time from the comments the supplier tagged. Comments it did not tag are not counted, so the true figure is higher. */
 const SECOND_READ_NOTE = "Read a second time from the comments the supplier tagged; a comment it did not tag is not counted, so the true figure is higher";
@@ -1112,7 +1113,7 @@ FROM b LEFT JOIN top USING (brand) WHERE b.loyal > 0 OR b.brand = focal_brand() 
         type: "table", w: 12, h: 5,
         title: "Loyalty by product",
         subtitle: `The same loyalty comments by product line, ours first: comments (a count) and per 1,000 of the line's brand comments (a rate, lines with ${COMMENT_MIN}+), with the kind seen most. Lines with 3+ loyalty comments. ${PRODUCT_NOTE}.`,
-        when: N_LOYALTY,
+        when: N_LOYALTY_LINES,
         sql: `WITH b AS (SELECT brand, product, count(*)::float AS n, count(*) FILTER (WHERE loyalty IS NOT NULL)::int AS loyal FROM brand_comments WHERE product IS NOT NULL GROUP BY 1, 2 HAVING count(*) FILTER (WHERE loyalty IS NOT NULL) >= 3),
 k AS (SELECT DISTINCT ON (brand, product) brand, product, loyalty, n FROM (SELECT brand, product, loyalty, count(*)::int AS n FROM brand_comments WHERE product IS NOT NULL AND loyalty IS NOT NULL GROUP BY 1, 2, 3) x ORDER BY brand, product, n DESC, loyalty),
 top AS (SELECT DISTINCT ON (brand, product) brand, product, left(text, 160) AS said FROM brand_comments WHERE product IS NOT NULL AND loyalty IS NOT NULL AND length(text) >= 20 ORDER BY brand, product, coalesce(likes, 0) DESC, text)

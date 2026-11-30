@@ -136,9 +136,12 @@ function trim(x: number): string {
   return x >= 100 ? x.toFixed(0) : x.toFixed(1).replace(/\.0$/, "");
 }
 
-/** A column name as a heading, in the words of the page's category (voice.ts). */
 export function prettyKey(k: string): string {
-  return inVoice(k.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()), getWorkspace().terms);
+  return k.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+}
+/** A column name as a table heading, in the words of the page's category (wording.ts). Headings are the template's text; never use this on a value. */
+export function headingLabel(k: string): string {
+  return inVoice(prettyKey(k), getWorkspace().terms);
 }
 
 export function isNumericColumn(rows: Record<string, unknown>[], key: string): boolean {

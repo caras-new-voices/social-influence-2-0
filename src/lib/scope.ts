@@ -49,6 +49,8 @@ export function scopeSettings(): Record<string, string> {
   const t = scope.target;
   return {
     "app.brands": scopeBrands(scope).join("\u001f"), "app.focal_brand": scope.focal,
+    // The dashboard's industry, so its dimensions are found without looking the brand up for every row.
+    "app.industry": scope.industry,
     // The target audience, for audience match in the creator score. Empty means not set.
     "app.target_gender": t?.gender ?? "", "app.target_ages": (t?.ages ?? []).join("\u001f"), "app.target_markets": (t?.markets ?? []).join("\u001f"),
   };

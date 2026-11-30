@@ -46,14 +46,21 @@ def pieces():
             rows.append(json.loads(line)); size += n
         if rows: yield table, rows
 
-todo = list(pieces())
 name = os.path.basename(os.path.normpath(DIR))
 started = time.time()
 sent = {"posts": 0, "comments": 0, "influencers": 0}
-for n, (table, rows) in enumerate(todo, 1):
-    last = n == len(todo)
-    r = post({"source": f"export: {name} ({n} of {len(todo)})", table: rows, **({} if last else {"more": True})})
+# One piece is held back so the last one can be told apart: the file is never in memory whole.
+n, waiting = 0, None
+def send(piece, last):
+    global n
+    n += 1
+    table, rows = piece
+    r = post({"source": f"export: {name} (piece {n})", table: rows, **({} if last else {"more": True})})
     sent[table] += len(rows)
-    print(f"  {n}/{len(todo)} {table}: {len(rows):,} rows, {r['import']['notes']} ({int(time.time() - started)}s)", flush=True)
-    if not last: time.sleep(PAUSE)
-print(f"sent {name}: {sent['posts']:,} posts, {sent['comments']:,} comments, {sent['influencers']:,} creators in {len(todo)} pieces, {int(time.time() - started)}s")
+    print(f"  {n} {table}: {len(rows):,} rows, {r['import']['notes']} ({int(time.time() - started)}s)", flush=True)
+for piece in pieces():
+    if waiting is not None:
+        send(waiting, False); time.sleep(PAUSE)
+    waiting = piece
+if waiting is not None: send(waiting, True)
+print(f"sent {name}: {sent['posts']:,} posts, {sent['comments']:,} comments, {sent['influencers']:,} creators in {n} pieces, {int(time.time() - started)}s")

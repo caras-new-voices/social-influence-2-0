@@ -197,6 +197,9 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
  * Loads one export batch. Idempotent; returns the `imports` row and the period events it produced.
  * Throws (after marking the import failed) when a statement fails.
  */
+/** Where the coverage from before a multi-part load is kept until its last piece arrives. */
+const LOAD_BEFORE = "load_coverage_before";
+
 export async function importBatch(input: ImportInput): Promise<ImportResult> {
   await ensureReady();
   const db = await getDb();
@@ -209,7 +212,18 @@ export async function importBatch(input: ImportInput): Promise<ImportResult> {
   const coversTo = input.coversTo || range.to;
   if (coversFrom && coversTo && coversFrom > coversTo) throw new Error("covers_from is after covers_to");
 
-  const before = await getCoverage();
+  // A load sent in pieces is one load: what was there before its first piece is kept, so the last piece can say
+  // what the whole load added (a new month, a completed one). Only the first piece pays for working it out.
+  const [held] = await db.query<{ value: string }>(`SELECT value FROM app_meta WHERE key = $1`, [LOAD_BEFORE]);
+  let before: Awaited<ReturnType<typeof getCoverage>>;
+  try {
+    before = held ? (JSON.parse(held.value) as typeof before) : await getCoverage();
+  } catch {
+    before = await getCoverage();
+  }
+  if (input.more && !held) {
+    await db.query(`INSERT INTO app_meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING`, [LOAD_BEFORE, JSON.stringify(before)]);
+  }
   const [row] = await db.query<{ id: number }>(
     `INSERT INTO imports (source, covers_from, covers_to, status) VALUES ($1, $2, $3, 'running') RETURNING id`,
     [input.source, coversFrom, coversTo],
@@ -240,7 +254,7 @@ export async function importBatch(input: ImportInput): Promise<ImportResult> {
     throw e;
   }
   // New or changed segments change who the tracked brands are.
-  await loadWorkspace(db);
+  if (!input.more || input.segments?.length) await loadWorkspace(db);
   if (input.more) {
     const [rec] = await db.query<ImportRecord>(`${IMPORT_SELECT} WHERE id = $1`, [importId]);
     return { import: rec, events: [] };
@@ -249,6 +263,7 @@ export async function importBatch(input: ImportInput): Promise<ImportResult> {
   await classifyPosts(db, 60_000).catch((e: Error) => console.error("[themes] classification after import failed:", e.message));
   const after = await getCoverage();
   const events = await detectPeriodEvents(before, after, importId);
+  if (held) await db.query(`DELETE FROM app_meta WHERE key = $1`, [LOAD_BEFORE]);
   for (const ev of events) notifyWebhook(ev);
   const [rec] = await db.query<ImportRecord>(`${IMPORT_SELECT} WHERE id = $1`, [importId]);
   return { import: rec, events };

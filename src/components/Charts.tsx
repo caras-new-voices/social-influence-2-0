@@ -29,7 +29,7 @@ import { selfCompares,
   type CompareTableRow,
   type Row,
 } from "@/lib/chart-data";
-import { formatNumber, prettyKey, columnKind, kpiKind, formatByKind, describeChange, kindHelp, KIND_LABEL, type NumberFormat, type MeasureKind } from "@/lib/format";
+import { formatNumber, prettyKey, headingLabel, columnKind, kpiKind, formatByKind, describeChange, kindHelp, KIND_LABEL, type NumberFormat, type MeasureKind } from "@/lib/format";
 import type { WidgetSpec } from "@/lib/widgets";
 
 const AXIS_TICK = { fontSize: 11, fill: "#8490ad" };
@@ -341,7 +341,7 @@ export function DataTable({ rows, fmt }: { rows: Row[]; fmt?: NumberFormat }) {
               return (
                 <th key={c} className={`${numeric.includes(c) ? "num" : ""} tbl__sortable ${active ? "is-sorted" : ""}`} aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
                   <button type="button" className="tbl__sort" onClick={() => toggle(c)} title={numeric.includes(c) ? `${prettyKey(c)}. ${kindHelp(columnKind(c))} Click to sort.` : `Sort by ${prettyKey(c)}`}>
-                    {prettyKey(c)}
+                    {headingLabel(c)}
                     <span className="tbl__arrow" aria-hidden="true">{active ? (sort.dir === "asc" ? "▲" : "▼") : "⇅"}</span>
                   </button>
                 </th>
@@ -658,7 +658,7 @@ export function CompareTable({ rows, compareRows, fmt, labels }: { rows: Row[]; 
               {columns.flatMap((c) =>
                 numeric.includes(c)
                   ? [
-                      head(c, prettyKey(c), `${prettyKey(c)} (${labels.current}). ${kindHelp(kindOf(c))} Click to sort.`),
+                      head(c, headingLabel(c), `${prettyKey(c)} (${labels.current}). ${kindHelp(kindOf(c))} Click to sort.`),
                       head(
                         `${c}::abs`,
                         relative(c) ? "Δ" : kindOf(c) === "share" || kindOf(c) === "change" ? "Δ pts" : "Δ",
@@ -669,7 +669,7 @@ export function CompareTable({ rows, compareRows, fmt, labels }: { rows: Row[]; 
                       ),
                       ...(relative(c) ? [head(`${c}::pct`, "Δ%", `Relative change in ${prettyKey(c)}, ${vs}`, "tbl__dhead")] : []),
                     ]
-                  : [head(c, prettyKey(c), `Sort by ${prettyKey(c)}`)],
+                  : [head(c, headingLabel(c), `Sort by ${prettyKey(c)}`)],
               )}
             </tr>
           </thead>

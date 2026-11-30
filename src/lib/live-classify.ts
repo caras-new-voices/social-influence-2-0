@@ -85,6 +85,18 @@ function profileLists(profile: Profile): Pick<Lists, "profile" | "dims" | "harms
   const dims = profile.dimensions.map((d) => d.key);
   return { profile, dims, harms: profile.harm.applies ? [...new Set([...profile.harm.kinds.map((k) => k.key), "other"])] : [], first: dims.length === FIRST_SIX.length && FIRST_SIX.every((k) => dims.includes(k)) };
 }
+/** What a caption claims, read on its own: for posts whose claims were read under another list. */
+function claimsSystem(ind: Industry, l: Lists): string {
+  return `You read social media captions for a market research dashboard about: ${about(ind)}.
+
+Each post is filed under a tracked brand. ${DATA_RULE}
+
+For each post return claims: what the caption CLAIMS the ${l.profile.terms.offer} is good at, as a list. Most captions claim nothing or one or two things.
+- A claim needs words in the caption that say it. A hashtag on its own, an emoji, or the fact that the post is an advert is not a claim. General liking ("love it", "my favourite", "obsessed", "game changer") claims nothing.
+- The things a caption can claim are the ones people judge this category on:
+${dimLines(l, "")}
+A post that only tags the brand, runs a giveaway, or shows the ${l.profile.terms.offer} without saying anything about it claims nothing: return an empty list.`;
+}
 /** The category's dimensions as a list for the instructions. */
 const dimLines = (l: Lists, indent: string) => l.profile.dimensions.map((d) => `${indent}- "${d.key}" (${d.label}): ${d.about}`).join("\n");
 const about = (ind: Industry) => `${ind.name} (${ind.category || ind.name})`;
@@ -353,11 +365,20 @@ const blank = (c: CommentRow, subject: string): CommentReading => ({
  * no more of them.
  * A group whose request fails is left out, to be tried again on the next run.
  */
-async function readCommentsInSteps(client: OpenAI, ind: Industry, l: Lists, rows: CommentRow[], spend: Spend, onFail: (e: Error) => void = () => {}): Promise<CommentReading[]> {
-  const out: CommentReading[] = [];
+async function readCommentsInSteps(
+  client: OpenAI, ind: Industry, l: Lists, rows: CommentRow[], spend: Spend,
+  /** Called with each group of readings as it is ready, so a run that is cut short keeps what it finished. */
+  sink: (read: CommentReading[]) => Promise<void>,
+  opts: { onFail?: (e: Error) => void; left?: () => number } = {},
+): Promise<number> {
+  const onFail = opts.onFail ?? (() => {});
+  const hasTime = () => !opts.left || opts.left() > 20_000;
+  let done = 0;
   const strict: CommentRow[] = [];
   await inParallel(chunks(rows, SORT_BATCH), PARALLEL, async (batch) => {
+    if (!hasTime()) return;
     try {
+      const blanks: CommentReading[] = [];
       const groups = new Map<string, { brand: string; caption: string; comments: Array<{ i: number; text: string }> }>();
       batch.forEach((c, i) => {
         const key = `${c.segment_id}:${c.post_id}`;
@@ -371,8 +392,10 @@ async function readCommentsInSteps(client: OpenAI, ind: Industry, l: Lists, rows
         seen.add(i);
         const subject = String(a.about);
         if (subject === "brand" || subject === "category" || batch[i].tagged_ad) strict.push(batch[i]);
-        else out.push(blank(batch[i], ["creator", "other", "noise"].includes(subject) ? subject : "other"));
+        else blanks.push(blank(batch[i], ["creator", "other", "noise"].includes(subject) ? subject : "other"));
       }
+      await sink(blanks);
+      done += blanks.length;
     } catch (e) {
       onFail(e as Error);
     }
@@ -380,13 +403,17 @@ async function readCommentsInSteps(client: OpenAI, ind: Industry, l: Lists, rows
   // Kept in post order, so a post's comments go to the strict reading together under one caption.
   strict.sort((a, b) => a.segment_id - b.segment_id || String(a.post_id).localeCompare(String(b.post_id)) || Number(a.comment_id) - Number(b.comment_id));
   await inParallel(chunks(strict, COMMENT_BATCH), PARALLEL, async (batch) => {
+    // A comment sorted but not yet read strictly stays unread: it is picked up again on the next run.
+    if (!hasTime()) return;
     try {
-      out.push(...(await readComments(client, ind, l, batch, spend)));
+      const read = await readComments(client, ind, l, batch, spend);
+      await sink(read);
+      done += read.length;
     } catch (e) {
       onFail(e as Error);
     }
   });
-  return out;
+  return done;
 }
 
 async function readComments(client: OpenAI, ind: Industry, l: Lists, batch: CommentRow[], spend: Spend): Promise<CommentReading[]> {
@@ -530,6 +557,8 @@ export async function readNewRows(db: Db, budgetMs: number, log: (m: string) => 
     if (!ind) continue;
     const l = await lists(db, ind);
     if (!l.themes.length) continue;
+    // A profile file that cannot be used: nothing is read until it is fixed, so nothing is read in the wrong list.
+    if (l.profile.broken) { note = `The profile of ${ind.name} cannot be used; its new rows wait until it is fixed.`; continue; }
     const spend: Spend = { input: 0, output: 0, cached: 0, calls: 0, started: Date.now() };
     let wrote = false;
     // Posts, a few hundred at a time so progress is kept if the run is cut short.
@@ -562,13 +591,13 @@ export async function readNewRows(db: Db, budgetMs: number, log: (m: string) => 
         [ind.id, Math.min(SORT_BATCH * PARALLEL * 3, allowance)],
       );
       if (!rows.length) break;
-      const read = await readCommentsInSteps(client, ind, l, rows, spend, (e) => {
-        done.failed += 1;
-        log(`${ind.id}: a batch of comments failed: ${e.message.slice(0, 160)}`);
+      const got = await readCommentsInSteps(client, ind, l, rows, spend, (read) => storeComments(db, read, model, l.profile.version), {
+        left,
+        onFail: (e) => {
+          done.failed += 1;
+          log(`${ind.id}: a batch of comments failed: ${e.message.slice(0, 160)}`);
+        },
       });
-      // In pieces: one statement with several hundred rows of text is slow to send.
-      for (const part of chunks(read, 250)) await storeComments(db, part, model, l.profile.version);
-      const got = read.length;
       done.comments += got; allowance -= got; wrote ||= got > 0;
       if (!got) break;
     }
@@ -587,52 +616,76 @@ export async function readNewRows(db: Db, budgetMs: number, log: (m: string) => 
   return { enabled: true, ...done, pending: await pendingReads(db), note };
 }
 
-export interface RereadResult { comments: number; left: number }
+export interface RereadResult { comments: number; posts: number; left: number }
 /**
  * Readings made under an earlier version of a category's profile are brought up to date. When an
- * industry's dimensions change (a profile is written or revised), the dimension of each brand
- * comment the app read is read again in the new list; the rest of the reading (what the comment is
- * about, buying, loyalty) stands. What can no longer be right is cleared: benefits claimed by
- * posts, and a wish, a price view or a harm that belongs to a dimension or kind no longer there.
- * Works in a time budget; returns how many comments still wait.
+ * industry's dimensions change (a profile is written or revised), two things the app read are read
+ * again in the new list, and nothing is cleared before its replacement is in hand:
+ *  - the dimension of each brand comment, kept only when two readings agree, as for a new comment;
+ *  - the benefits each post's caption claims.
+ * The rest of each reading (what a comment is about, buying, loyalty) stands. A wish or a harm that
+ * names a dimension or kind no longer in the list is dropped with the comment's old dimension.
+ * An industry on the first six dimensions was read in those from the start: its rows are only
+ * stamped. Without the reader, or with a profile that cannot be used, nothing is touched.
+ * Works in a time budget; returns how many rows still wait.
  */
 export async function rereadDimensions(db: Db, budgetMs: number, log: (m: string) => void = () => {}): Promise<RereadResult> {
   const started = Date.now();
   const left = () => budgetMs - (Date.now() - started);
-  const out: RereadResult = { comments: 0, left: 0 };
+  const out: RereadResult = { comments: 0, posts: 0, left: 0 };
   const inds = await db.query<Industry>(`SELECT id, name, category FROM industries ORDER BY sort, id`);
   const client = liveReadingEnabled() ? new OpenAI({ apiKey: openAiKey(), maxRetries: 2, timeout: 90_000 }) : null;
   for (const ind of inds) {
     const seg = `segment_id IN (SELECT id FROM segments_raw WHERE industry = $1)`;
-    const l = { ...(await lists(db, ind)) };
+    const l = await lists(db, ind);
+    if (l.profile.broken) continue;
     const ver = l.profile.version;
-    const [n] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM live_comment_labels WHERE ${seg} AND dims IS DISTINCT FROM $2 AND about IN ('brand', 'category')`, [ind.id, ver]);
-    const posts = await db.query<{ n: number }>(`UPDATE live_post_labels SET claims = NULL, dims = $2 WHERE ${seg} AND dims IS DISTINCT FROM $2 RETURNING 1 AS n`, [ind.id, ver]);
-    // A comment that is not about the brand has no dimension to read again.
-    await db.query(`UPDATE live_comment_labels SET dims = $2 WHERE ${seg} AND dims IS DISTINCT FROM $2 AND (about IS NULL OR about NOT IN ('brand', 'category'))`, [ind.id, ver]);
-    let waiting = Number(n?.n ?? 0);
-    if (!waiting) { if (posts.length) await markFlagsStale(db, ind.id); continue; }
-    if (!client) { out.left += waiting; continue; }
+    const stale = `dims IS DISTINCT FROM $2`;
+    const count = async () => {
+      const [c] = await db.query<{ c: number; p: number }>(
+        `SELECT (SELECT count(*) FROM live_comment_labels WHERE ${seg} AND ${stale} AND about IN ('brand', 'category'))::int AS c,
+                (SELECT count(*) FROM live_post_labels WHERE ${seg} AND ${stale})::int AS p`,
+        [ind.id, ver],
+      );
+      return { comments: Number(c?.c ?? 0), posts: Number(c?.p ?? 0) };
+    };
+    let waiting = await count();
+    if (!waiting.comments && !waiting.posts) {
+      // Only comments that are not about the brand are left: they have no dimension to read again.
+      await db.query(`UPDATE live_comment_labels SET dims = $2 WHERE ${seg} AND ${stale}`, [ind.id, ver]);
+      continue;
+    }
+    if (l.first) {
+      // Read in these dimensions from the start: nothing to read again.
+      await db.query(`UPDATE live_comment_labels SET dims = $2 WHERE ${seg} AND ${stale}`, [ind.id, ver]);
+      await db.query(`UPDATE live_post_labels SET dims = $2 WHERE ${seg} AND ${stale}`, [ind.id, ver]);
+      continue;
+    }
+    if (!client) { out.left += waiting.comments + waiting.posts; continue; }
     const spend: Spend = { input: 0, output: 0, cached: 0, calls: 0, started: Date.now() };
-    let wrote = posts.length > 0;
-    while (waiting > 0 && left() > 15_000) {
-      const rows = await db.query<{ segment_id: number; comment_id: number | string; text: string; caption: string | null; wish_attribute: string | null; safety_issue: string | null }>(
-        `SELECT l.segment_id, l.comment_id, left(coalesce(c.text, ''), 300) AS text, l.wish_attribute, l.safety_issue,
-                (SELECT left(p.text, 250) FROM posts_raw p WHERE p.segment_id = c.segment_id AND p.post_id = c.post_id) AS caption
-           FROM live_comment_labels l JOIN comments_raw c ON c.segment_id = l.segment_id AND c.comment_id = l.comment_id
-          WHERE l.${seg} AND l.dims IS DISTINCT FROM $2 AND l.about IN ('brand', 'category') ORDER BY l.segment_id, l.comment_id LIMIT $3`,
-        [ind.id, ver, SORT_BATCH * PARALLEL * 3],
+    let wrote = false;
+    // --- comments: the dimension, on two readings that must agree
+    while (waiting.comments > 0 && left() > 20_000) {
+      const rows = await db.query<{ segment_id: number; comment_id: number | string; text: string | null; caption: string | null; wish_attribute: string | null; safety_issue: string | null }>(
+        `SELECT l.segment_id, l.comment_id, left(c.text, 300) AS text, l.wish_attribute, l.safety_issue,
+                (SELECT left(p.text, 250) FROM posts_raw p WHERE p.segment_id = l.segment_id AND p.post_id = c.post_id) AS caption
+           FROM live_comment_labels l LEFT JOIN comments_raw c ON c.segment_id = l.segment_id AND c.comment_id = l.comment_id
+          WHERE l.${seg} AND l.${stale} AND l.about IN ('brand', 'category') ORDER BY l.segment_id, l.comment_id LIMIT $3`,
+        [ind.id, ver, SORT_BATCH * PARALLEL * 2],
       );
       if (!rows.length) break;
       let got = 0;
       await inParallel(chunks(rows, SORT_BATCH), PARALLEL, async (batch) => {
-        if (left() < 5_000) return;
+        if (left() < 10_000) return;
         try {
-          const answers = await ask(client, verifySystem(ind, l), batch.map((c, i) => ({ i, caption: c.caption ?? "", comment: c.text })), VERIFY_SCHEMA(l), spend);
-          const seen = new Set<number>();
-          const upd = answers.filter((a) => { const i = Number(a.i); if (!Number.isInteger(i) || i < 0 || i >= batch.length || seen.has(i)) return false; seen.add(i); return true; }).map((a) => {
-            const c = batch[Number(a.i)];
-            const attribute = l.dims.includes(String(a.attribute)) ? String(a.attribute) : null;
+          const payload = batch.map((c, i) => ({ i, caption: c.caption ?? "", comment: c.text ?? "" }));
+          const [one, two] = await Promise.all([ask(client, verifySystem(ind, l), payload, VERIFY_SCHEMA(l), spend), ask(client, verifySystem(ind, l), payload, VERIFY_SCHEMA(l), spend)]);
+          const second = new Map(two.map((a) => [Number(a.i), String(a.attribute)]));
+          const first = new Map(one.map((a) => [Number(a.i), String(a.attribute)]));
+          // Every comment of the group is settled by this round: one the model left out, or whose text is gone, ends with no dimension.
+          const upd = batch.map((c, i) => {
+            const a = first.get(i);
+            const attribute = a && l.dims.includes(a) && second.get(i) === a ? a : null;
             return {
               segment_id: c.segment_id, comment_id: Number(c.comment_id), attribute, price: attribute === "price",
               wish: c.wish_attribute && [...l.dims, "design", "other"].includes(c.wish_attribute) ? c.wish_attribute : null,
@@ -652,15 +705,44 @@ export async function rereadDimensions(db: Db, budgetMs: number, log: (m: string
         }
       });
       if (!got) break;
-      out.comments += got; waiting -= got; wrote = true;
+      out.comments += got; waiting.comments -= got; wrote = true;
+    }
+    // --- posts: what the caption claims, in the new list (the old claims stay until the new ones are in)
+    while (waiting.comments <= 0 && waiting.posts > 0 && left() > 20_000) {
+      const rows = await db.query<{ segment_id: number; post_id: number | string; brand: string; text: string | null }>(
+        `SELECT l.segment_id, l.post_id, p.brand, left(p.text, 500) AS text FROM live_post_labels l LEFT JOIN posts_raw p ON p.segment_id = l.segment_id AND p.post_id = l.post_id
+          WHERE l.${seg} AND l.${stale} ORDER BY l.segment_id, l.post_id LIMIT $3`,
+        [ind.id, ver, POST_BATCH * PARALLEL * 2],
+      );
+      if (!rows.length) break;
+      let got = 0;
+      await inParallel(chunks(rows, POST_BATCH), PARALLEL, async (batch) => {
+        if (left() < 10_000) return;
+        try {
+          const answers = await ask(client, claimsSystem(ind, l), batch.map((p, i) => ({ i, brand: p.brand ?? "", text: p.text ?? "" })), schema("post_claims", { claims: { type: "array", items: str(l.dims) } }), spend);
+          const by = new Map(answers.map((a) => [Number(a.i), (Array.isArray(a.claims) ? a.claims : []).map(String).filter((c) => l.dims.includes(c))]));
+          const upd = batch.map((p, i) => { const c = [...new Set(by.get(i) ?? [])]; return { segment_id: p.segment_id, post_id: Number(p.post_id), claims: c.length ? c : null }; });
+          await db.query(
+            `UPDATE live_post_labels l SET claims = t.claims, dims = $2 FROM jsonb_to_recordset($1::jsonb) AS t(segment_id integer, post_id bigint, claims text[])
+              WHERE l.segment_id = t.segment_id AND l.post_id = t.post_id`,
+            [JSON.stringify(upd), ver],
+          );
+          got += upd.length;
+        } catch (e) {
+          log(`${ind.id}: a batch of claims failed: ${(e as Error).message.slice(0, 160)}`);
+        }
+      });
+      if (!got) break;
+      out.posts += got; waiting.posts -= got; wrote = true;
     }
     if (spend.calls) {
-      await recordUsage({ kind: "classify", label: `Reading comments in the category's own dimensions: ${ind.name}`, provider: "openai", model: MODEL(), input: spend.input, output: spend.output, cached: spend.cached, rounds: spend.calls, durationMs: Date.now() - spend.started, automatic: true })
+      await recordUsage({ kind: "classify", label: `Reading again in the category's own dimensions: ${ind.name}`, provider: "openai", model: MODEL(), input: spend.input, output: spend.output, cached: spend.cached, rounds: spend.calls, durationMs: Date.now() - spend.started, automatic: true })
         .catch((e: Error) => log(`usage not recorded: ${e.message}`));
     }
     if (wrote) await markFlagsStale(db, ind.id);
-    out.left += Math.max(0, waiting);
-    if (out.comments) log(`${ind.id}: ${out.comments} comments read again in the category's own dimensions, ${Math.max(0, waiting)} to go`);
+    waiting = await count();
+    out.left += waiting.comments + waiting.posts;
+    if (wrote) log(`${ind.id}: ${out.comments} comments and ${out.posts} posts read again in the category's own dimensions, ${waiting.comments + waiting.posts} to go`);
   }
   return out;
 }
@@ -688,7 +770,7 @@ export async function previewReading(db: Db, industryId: string, posts: Array<{ 
          LEFT JOIN posts_raw p ON p.segment_id = c.segment_id AND p.post_id = c.post_id ORDER BY c.segment_id, c.post_id, c.comment_id`,
       [JSON.stringify(comments)],
     );
-    out.comments.push(...(await readCommentsInSteps(client, ind, l, rows, spend)));
+    await readCommentsInSteps(client, ind, l, rows, spend, async (read) => { out.comments.push(...read); });
   }
   return out;
 }

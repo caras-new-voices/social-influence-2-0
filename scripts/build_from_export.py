@@ -17,10 +17,10 @@ Rows are mapped onto what the site already holds, so nothing is duplicated and e
 Comments carry the supplier's analysis in the columns scripts/build_seed.py uses.
 
 Written to <out-dir>/<industry>/{posts,comments,influencers}.jsonl.gz (one row per line), with a
-summary in <out-dir>/summary.json. Load an industry with scripts/load_export.py. This script names
+summary in <out-dir>/summary.json. Load an industry with scripts/load-export.ts or send it with scripts/send_export.py. This script names
 no brand: the catalog does.
 """
-import gzip, hashlib, json, os, sys, time
+import gzip, hashlib, json, os, re, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEED = os.path.join(ROOT, "data", "seed")
@@ -33,20 +33,30 @@ def hid(*parts):
     return int(hashlib.sha1(":".join(parts).encode()).hexdigest()[:13], 16)
 
 def stream(name):
-    """The rows of one export file, one at a time."""
-    with open(os.path.join(SRC, name + ".json"), encoding="utf-8") as f:
+    """The rows of one export file, one at a time. A file that is cut short or holds a row that is not JSON stops the run with an error: it never ends quietly with rows missing."""
+    path = os.path.join(SRC, name + ".json")
+    with open(path, encoding="utf-8") as f:
         buf = f.read(1 << 20)
-        while '": [' not in buf: buf += f.read(1 << 20)
+        while '": [' not in buf:
+            more = f.read(1 << 20)
+            if not more or len(buf) > (1 << 26): sys.exit(f"{path}: not the supplier's layout (an object whose one key is the SQL and whose value is the list of rows)")
+            buf += more
         pos = buf.index('": [') + 4
         dec = json.JSONDecoder()
         while True:
             while pos < len(buf) and buf[pos] in " \n\t\r,": pos += 1
-            if pos < len(buf) and buf[pos] == "]": return
+            if pos >= len(buf):
+                more = f.read(1 << 24)
+                if not more: sys.exit(f"{path}: the file ends before its list of rows is closed (cut short?)")
+                buf = more; pos = 0
+                continue
+            if buf[pos] == "]": return
             try:
                 obj, pos = dec.raw_decode(buf, pos)
-            except json.JSONDecodeError:
+            except json.JSONDecodeError as e:
                 more = f.read(1 << 24)
-                if not more: return
+                # With nothing left to read, or a row larger than any real one, this is a bad row and not a row split across two reads.
+                if not more or len(buf) - pos > (1 << 27): sys.exit(f"{path}: a row that is not valid JSON ({e.msg}) near: {buf[pos:pos + 120]!r}")
                 buf = buf[pos:] + more; pos = 0
                 continue
             yield obj
@@ -90,13 +100,22 @@ for ind in catalog["industries"]:
     for b in ind["brands"]:
         for n in {b["name"], b.get("source") or b["name"]}: brands[norm(n)] = (ind["id"], b["name"], seg_of[b["name"]])
 seg = {}      # export segment id -> (industry, brand, pack segment id)
-unmatched = []
+unmatched, bracketed = [], []
 for r in next(iter(json.load(open(os.path.join(SRC, "segments.json"), encoding="utf-8")).values())):
     n = norm(r["segment_name"])
-    hit = brands.get(n) or next((v for k, v in brands.items() if len(k) >= 5 and n.startswith(k)), None)
+    # By its exact name, or by its name without a note in brackets at the end ("Name (region)"). Never by a loose prefix:
+    # that would file a different brand whose name merely starts the same way.
+    plain = norm(re.sub(r"\s*\([^)]*\)\s*$", "", r["segment_name"]))
+    hit = brands.get(n) or (brands.get(plain) if plain != n else None)
+    if hit and not brands.get(n): bracketed.append(f"{r['segment_name']} -> {hit[1]}")
     if hit: seg[int(r["segment_id"])] = hit
     else: unmatched.append(r["segment_name"])
 if unmatched: print("segments with no brand in the catalog, left out:", unmatched)
+if bracketed: print("segments matched after dropping a note in brackets, check them:", bracketed)
+# Two export segments that are one brand on the site: the same comment can then arrive under each, and is kept once.
+_targets = [v[2] for v in seg.values()]
+shared = {t for t in _targets if _targets.count(t) > 1}
+if shared: print(f"{len(shared)} brands are fed by more than one export segment: their comments are checked for repeats")
 
 os.makedirs(OUT, exist_ok=True)
 files, counts = {}, {}
@@ -159,13 +178,16 @@ for n, r in enumerate(stream("influencers"), 1):
 
 # ---------------------------------------------------------------- posts
 seen = set()
-in_pack = 0
+in_pack = no_id = 0
+post_ids = {}   # the supplier's (segment, post id) -> the id used here, so a comment finds its post without working it out again
 for n, r in enumerate(stream("posts"), 1):
     progress("posts", n)
     s = seg.get(int(r["segment_id"]))
     if not s or (ONLY and s[0] != ONLY): continue
     industry, brand, sid = s
+    if r.get("platform_post_id") in (None, "") and not by_url.get((sid, r.get("url"))): no_id += 1; continue
     pid = post_id(sid, r["platform"], r["platform_post_id"], r.get("url"))
+    post_ids[(int(r["segment_id"]), int(r["post_id"]))] = pid
     if (sid, pid) in seen: continue
     seen.add((sid, pid))
     fol = num(r.get("author_followers"))
@@ -191,14 +213,19 @@ for n, r in enumerate(stream("posts"), 1):
 post_keys = seen
 
 # ---------------------------------------------------------------- comments
-orphans = 0
+orphans = repeats = 0
+comment_seen = set()
 for n, r in enumerate(stream("comments"), 1):
     progress("comments", n)
     s = seg.get(int(r["segment_id"]))
     if not s or (ONLY and s[0] != ONLY): continue
     industry, brand, sid = s
-    pid = post_id(sid, r["platform"], r["platform_post_id"], r.get("post_url"))
-    if (sid, pid) not in post_keys: orphans += 1; continue
+    pid = post_ids.get((int(r["segment_id"]), int(r["post_id"])))
+    if pid is None or (sid, pid) not in post_keys: orphans += 1; continue
+    if sid in shared:
+        k = (sid, r.get("platform_comment_id") or r["comment_id"])
+        if k in comment_seen: repeats += 1; continue
+        comment_seen.add(k)
     a = jload(r.get("analysis_json"))
     pi, ob, cm, lo, fq, fr = (g(a, k) or {} for k in ("purchase_intent", "objection", "competitor_mention", "loyalty", "faq_gap", "feature_request"))
     sc, cb, pp, ba, ea, uc = (g(a, k) or {} for k in ("safety_complaint", "crisis_backlash", "partnership_perception", "brand_affinity", "engagement_authenticity", "use_case"))
@@ -231,5 +258,5 @@ for n, r in enumerate(stream("comments"), 1):
 for f in files.values(): f.close()
 summary = {}
 for (industry, table), n in sorted(counts.items()): summary.setdefault(industry, {})[table] = n
-json.dump({"industries": summary, "posts_already_in_packs": in_pack, "comments_without_their_post": orphans, "unmatched_segments": unmatched}, open(os.path.join(OUT, "summary.json"), "w"), indent=1)
-print(json.dumps(summary, indent=1)); print(f"posts already in the packs: {in_pack:,}; comments whose post is not in the export: {orphans:,}; {int(time.time() - started)}s")
+json.dump({"industries": summary, "posts_already_in_packs": in_pack, "comments_without_their_post": orphans, "posts_without_a_platform_id": no_id, "repeated_comments_left_out": repeats, "unmatched_segments": unmatched, "matched_without_a_note_in_brackets": bracketed}, open(os.path.join(OUT, "summary.json"), "w"), indent=1)
+print(json.dumps(summary, indent=1)); print(f"posts already in the packs: {in_pack:,}; comments whose post is not in the export: {orphans:,}; posts with no platform id, left out: {no_id:,}; repeated comments left out: {repeats:,}; {int(time.time() - started)}s")

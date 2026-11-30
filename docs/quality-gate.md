@@ -299,7 +299,29 @@ The owner opened a spirits dashboard and read "Efficacy: does it work". The six 
 
 Not done yet from the plan: which boxes apply to which category beyond what the data already switches off; a wording check in the template check; a person reading each profile.
 
+### Review of the category work, and its fixes (30 November 2026)
+
+The owner asked for a review of the quality of the category changes. An independent reviewer read the code cold; the builder ran every box of a live spirits dashboard. The verdict: the direction was right, the quality was below the earlier work. What was found and what was done:
+
+- **Claims were wiped.** The first upkeep run cleared the claimed benefits of every post the app had read, and nothing read them again. Now nothing is cleared before its replacement is in hand, claims are read again in the category's own list, and nothing is touched when the reader is off or a profile cannot be used. On the test copy 557 of 1,903 spirits posts have claims again.
+- **The wording layer changed data.** It rewrote theme names in chart legends, creator handles and the audience's own keywords. It now applies only to the template's own text: titles, descriptions, the sentences a query composes, column headings and measure names. Data is shown as it is.
+- **Boxes were found by title, and titles now differ by category.** The summaries, the worked example and the template update lost boxes or would have duplicated them. Every box now carries the name its template gave it (`tkey`) and is found by that.
+- **The re-read was looser than the first read.** It kept a dimension on one reading where a new comment needs two that agree. It now needs two. Spirits on the test copy: 394 comments keep a dimension, against 406 on one look and 198 under the old six. So the earlier claim, that about twice as many comments find a home, stands on the strict rule.
+- **The judge on the spirits dimensions, after that fix:** 242 of 300 (81%). It was 84% on the looser labels. Under the 90% mark either way.
+- **One bad profile could break every industry.** Profiles are now validated; a file that cannot be used never becomes the default silently, its industry's labels and readings are left as they are, and the table of dimensions is never emptied while it is rewritten. A key that collides with a built-in answer ("design" in the electric vehicles profile) is refused; that one is renamed.
+- **The upkeep job could stall** after the re-read was added. New rows are now read first, the re-read second, and the corrections once after both.
+- **A load sent in pieces never announced new data.** The coverage from before its first piece is kept, and the last piece announces what the whole load added.
+- **The converter could lose rows quietly.** A cut-off file or a row that is not JSON now stops it with an error. Brands are matched by exact name, or by name without a note in brackets, and the latter are listed. A rerun gave the same counts and byte-identical output for spirits.
+- **A pack rebuild would have deleted imported data.** It now leaves an industry alone when it holds more than the pack, or has comments.
+- **The analyst was still told the six attributes.** Its notes now point it at the dashboard's own list.
+- **An empty "Loyalty by product" box** no longer appears where there are no product lines.
+- **A notice on the dashboard** says when new comments of its industry are still being read and that comment figures are not final until then.
+- **A check for every category** (`npm run check:category`): builds each industry's dashboard, runs every box, and fails on a failing box, an unfilled token, a word the category replaces, another category's dimension, or a row labelled with a dimension that is not the category's. All ten pass on the test copy. The hair removal number check cannot see a mistake in another category; this can.
+- Terms that collided with other words on the page went back to the plain one: "platform" (also the social platform), "country" (also the creator's country, now "nation"), and "hair product", which contained the word it replaced.
+
 ### Not verified
+- The category check proves the wording and the labels are consistent, not that the figures are right. Only hair removal has a check that recalculates its numbers.
+- For a team and a nation the comment sections still say "product": no plain word fits, and those sections do not show until their comments are loaded.
 - All nine new profiles are a model's drafts. Nobody who knows the categories has read them. The one about a country is drawn from comments on a war and names its dimensions accordingly: it needs a careful human read before anyone relies on it.
 - The wording layer swaps words by rule. Some sentences will read stiffly ("comments that signal supporting"). They were read for five categories, not all ten, and not box by box.
 - Paid posts, loyalty and safety count only comments the supplier tagged. What it missed is not counted, so every figure is a floor. Nobody has measured how much it misses.

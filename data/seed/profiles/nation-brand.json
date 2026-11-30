@@ -4,9 +4,9 @@
  "drafted_by": "gpt-5.5",
  "drafted": "2026-11-30",
  "terms": {
-  "entity": "country",
-  "offer": "cause",
-  "offers": "causes",
+  "entity": "nation",
+  "offer": "product",
+  "offers": "products",
   "commit": "support",
   "committed": "supported",
   "intent": "support"

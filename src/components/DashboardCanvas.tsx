@@ -1,4 +1,5 @@
 "use client";
+import { boxKey } from "@/lib/widgets";
 import { useMemo } from "react";
 import GridLayout, { useContainerWidth, type Layout } from "react-grid-layout";
 import { useWorkspace } from "./WorkspaceProvider";
@@ -25,7 +26,7 @@ export function summaryParts(widgets: WidgetSpec[]): SummaryPart[] {
   let section: WidgetSpec | null = null;
   let group: WidgetSpec[] = [];
   const close = () => {
-    const boxes = group.filter((w) => /^the (answer|three outcomes)\b/i.test(w.title));
+    const boxes = group.filter((w) => /^the (answer|three outcomes)\b/i.test(boxKey(w)));
     const kpi = parts.length === 0 ? group.find((w) => w.type === "kpi") : undefined;
     if (kpi) boxes.push(kpi);
     if (boxes.length) parts.push({ heading: section?.title ?? "The headline numbers", sectionId: section?.id ?? null, boxes, behind: group.filter((w) => !boxes.includes(w) && w.type !== "text").length });
@@ -46,7 +47,7 @@ export function leaderParts(widgets: WidgetSpec[], asks: Array<{ question: strin
     return section?.id ?? null;
   };
   return asks
-    .map((a) => ({ heading: a.question, boxes: a.titles.map((t) => list.find((w) => w.title === t)).filter((w): w is WidgetSpec => !!w) }))
+    .map((a) => ({ heading: a.question, boxes: a.titles.map((t) => list.find((w) => boxKey(w) === t)).filter((w): w is WidgetSpec => !!w) }))
     .filter((p) => p.boxes.length)
     .map((p) => ({ ...p, sectionId: sectionOf(p.boxes[0]), behind: 0 }));
 }

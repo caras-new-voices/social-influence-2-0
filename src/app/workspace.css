@@ -511,3 +511,4 @@
 .tplup__list--checks { list-style: none; padding-left: 0; }
 .tplup__check { display: inline-flex; gap: 0.4rem; align-items: baseline; }
 @media (max-width: 700px) { .tplup__list { columns: 1; } }
+.reading { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.75rem; padding: 0.55rem 0.85rem; border: 1px solid #f1d38a; background: #fff8e6; border-radius: 0.6rem; font-size: 13.5px; }
