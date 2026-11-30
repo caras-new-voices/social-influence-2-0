@@ -293,10 +293,15 @@ The owner opened a spirits dashboard and read "Efficacy: does it work". The six 
 - **Hair removal is unchanged:** its profile is the original six, its reader keeps the original wording, and the number check matches 1,131 of 1,131 on both databases.
 - Template check passes for Venus, a spirits brand and a sleep technology brand.
 
-Not done yet from the plan: the words beyond the dimensions ("product", "buying") for categories that are not products, such as destinations and teams; which boxes apply to which category; profiles for the other eight industries; a judge on the new dimensions.
+- **The other eight industries have drafted profiles too**, each from its own comments: a car is judged on range and charging, a destination on scenery and things to do, a team on its roster and coaching. How well sampled comments fit: 1 of 78 fit none for tourism, 7 of 175 for electric vehicles, 12 of 197 for fashion, 7 of 214 for the NFL teams, 5 of 105 for the country, 8 of 82 for enterprise technology. Two fit less well and need a second look: hair care (23 of 95 fit none) and sleep technology (21 of 95).
+- **The words beyond the dimensions.** What is shown (titles, descriptions, column headers, written answers) is put in the category's terms: "tracked destinations", "booking intent", "our drinks". The template said "brand" 354 times across 71 boxes. Queries and data are untouched, and people's quoted words are left alone.
+- **The judge on the spirits dimensions:** the same dimension or none on 254 of 300 comments (84%), under the 90% mark.
+
+Not done yet from the plan: which boxes apply to which category beyond what the data already switches off; a wording check in the template check; a person reading each profile.
 
 ### Not verified
-- The spirits profile is a model's draft. Its dimensions have not been checked by a judge or read by a person who knows the category.
+- All nine new profiles are a model's drafts. Nobody who knows the categories has read them. The one about a country is drawn from comments on a war and names its dimensions accordingly: it needs a careful human read before anyone relies on it.
+- The wording layer swaps words by rule. Some sentences will read stiffly ("comments that signal supporting"). They were read for five categories, not all ten, and not box by box.
 - Paid posts, loyalty and safety count only comments the supplier tagged. What it missed is not counted, so every figure is a floor. Nobody has measured how much it misses.
 - The creator rows for paid posts rest on 3 to 7 comments each.
 - Share links and the passcode were tested on the test copy. On the live site the passcode cannot be tested until it is set.

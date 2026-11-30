@@ -1,0 +1,72 @@
+{
+ "industry": "premium-fashion",
+ "status": "draft",
+ "drafted_by": "gpt-5.5",
+ "drafted": "2026-11-30",
+ "terms": {
+  "entity": "brand",
+  "offer": "piece",
+  "offers": "pieces",
+  "commit": "buy",
+  "committed": "bought"
+ },
+ "dimensions": [
+  {
+   "key": "style",
+   "label": "Look and styling",
+   "about": "How the piece looks: elegant, chic, preppy, autumnal, minimal, glamorous, the colour, silhouette and how it works in an outfit; this is not about size, comfort or material quality."
+  },
+  {
+   "key": "fit",
+   "label": "Fit and comfort",
+   "about": "Sizing, how it sits on the body, whether shoes or heels are wearable, height/size references, and whether the cut flatters; this does not include general compliments on the look."
+  },
+  {
+   "key": "access",
+   "label": "Stock and access",
+   "about": "Where to find it, links, references, size availability, sold-out items, shipping, resale/Vinted and whether the brand or shop can still supply it; this is not the same as judging whether the price is good."
+  },
+  {
+   "key": "price",
+   "label": "Price and value",
+   "about": "Questions or opinions about cost, discounts, sale prices, whether it is worth paying for, secondhand bargains, dupes, and comments about paying for the logo."
+  },
+  {
+   "key": "quality",
+   "label": "Materials and quality",
+   "about": "Leather, suede, cotton, natural fabrics, polyester complaints, finish, stitching, durability, handles wearing out, corners getting holes and whether the piece feels well made; this is separate from practical bag features."
+  },
+  {
+   "key": "function",
+   "label": "Practical details",
+   "about": "How the piece works in use: bag size, straps, short handles, crossbody options, closures, compartments, lightness, water resistance, travel use and keeping items secure."
+  },
+  {
+   "key": "brand",
+   "label": "Brand pull",
+   "about": "The label’s reputation, logo size, heritage, loyalty, hype, celebrity/ambassador effect, authenticity and whether the brand feels classy, overexposed or embarrassing; this is about the name, not the item’s design."
+  }
+ ],
+ "buying": "A buying signal usually sounds like “price?”, “what size/reference?”, “is it still in stock?”, “do you ship?”, “send the link”, “I need this bag/coat/perfume”, “I pre-ordered it” or “I bought something from the new collection.”",
+ "harm": {
+  "applies": false,
+  "kinds": []
+ },
+ "notes": "The sample is very noisy: many comments react to creators, celebrities, travel, weddings or beauty content rather than the tracked brands themselves. Fragrance and beauty show up alongside fashion and bags, so the profile includes them only where people judge them like premium fashion purchases. There were a few worries about theft, sore feet, dry skin or burnout, but not enough product-related personal harm to track as a category harm signal.",
+ "fit": {
+  "sample": 400,
+  "judging": 197,
+  "fit_none_of_them": 12,
+  "shares": {
+   "style": 87,
+   "fit": 12,
+   "access": 41,
+   "price": 17,
+   "quality": 9,
+   "function": 4,
+   "brand": 15
+  },
+  "model": "gpt-5.4",
+  "measured": "2026-11-30"
+ }
+}

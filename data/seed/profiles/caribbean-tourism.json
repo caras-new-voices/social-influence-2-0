@@ -1,0 +1,94 @@
+{
+ "industry": "caribbean-tourism",
+ "status": "draft",
+ "drafted_by": "gpt-5.5",
+ "drafted": "2026-11-30",
+ "terms": {
+  "entity": "destination",
+  "offer": "trip",
+  "offers": "trips",
+  "commit": "book",
+  "committed": "booked",
+  "intent": "booking intent"
+ },
+ "dimensions": [
+  {
+   "key": "scenery",
+   "label": "Beach and scenery",
+   "about": "Comments judge the look and feel of the place: clear water, beaches, mountains, sunsets, jungle, views, and whether it feels like paradise; this does not include what people did there."
+  },
+  {
+   "key": "activities",
+   "label": "Things to do",
+   "about": "This covers excursions and trip moments such as cruises, island tours, hikes, rafting, ziplining, beach days, weddings, proposals, festivals, nightlife, and family activities; it is about the experience, not the hotel running it."
+  },
+  {
+   "key": "food",
+   "label": "Food and drinks",
+   "about": "People talk about local food, resort meals, conch, empanadas, cocktails, coffee, matcha, beach drinks, and whether the food spot or menu was worth going to; this does not include general service unless the service is the main point."
+  },
+  {
+   "key": "stay",
+   "label": "Hotel and service",
+   "about": "This includes resorts, rooms, cruises, staff, guides, agencies, tour hosts, hospitality, cleanliness, room problems, and whether guests felt welcomed or well taken care of."
+  },
+  {
+   "key": "price",
+   "label": "Price and value",
+   "about": "People compare flight deals, deposits, drink packages, boat rental prices, resort rates, staycation rates, and whether something is too expensive, a good deal, or worth the money."
+  },
+  {
+   "key": "safety",
+   "label": "Safety and comfort",
+   "about": "This covers whether a place feels safe, friendly, stressful, risky, too hot, moldy, stormy, full of begging or hassle, or otherwise uncomfortable; it does not include normal travel logistics like dates and transfers."
+  },
+  {
+   "key": "planning",
+   "label": "Dates and logistics",
+   "about": "Comments ask about travel dates, seasons, beach conditions by month, directions, airports, transfers, day passes, vendors, reservations, shipping, and what to book next; this is practical planning, not a review of the experience itself."
+  }
+ ],
+ "buying": "A commitment comment usually says they just booked or got back, asks for dates, deposits, rates, flight or hotel details, directions, availability, or says they need to visit, return, extend the trip, or add the destination to a bucket list.",
+ "harm": {
+  "applies": true,
+  "kinds": [
+   {
+    "key": "worry",
+    "label": "General safety worry",
+    "about": "People worry about whether a city, tour, river, beach, or island situation is safe, even when no one reports being hurt."
+   },
+   {
+    "key": "weather",
+    "label": "Storms and heat",
+    "about": "Comments mention hurricanes, storms, extreme heat, drought, heavy rain, and travel comfort or safety during bad weather."
+   },
+   {
+    "key": "waterwildlife",
+    "label": "Water and wildlife risk",
+    "about": "People bring up sharks, crocodile-infested rivers, barracuda or ciguatera risk, sea urchins, and other ocean or wildlife concerns tied to excursions and beaches."
+   },
+   {
+    "key": "health",
+    "label": "Illness and air quality",
+    "about": "Comments mention asthma from smoke, mold exposure, humidity problems, sargassum smells, and medical access or emergency response in remote islands."
+   }
+  ]
+ },
+ "notes": "The sample is very noisy: many posts and comments are about politics, religion, entertainment, sports, products, or local news rather than travel, so the profile is based on the travel-relevant comments only. There was enough destination talk to see how people judge trips, but not enough consistent detail to separate every market or island by traveller type. Safety and health appear often enough to monitor, but many mentions are worries or side comments rather than full incident reports.",
+ "fit": {
+  "sample": 400,
+  "judging": 78,
+  "fit_none_of_them": 1,
+  "shares": {
+   "scenery": 12,
+   "activities": 16,
+   "food": 10,
+   "stay": 6,
+   "price": 8,
+   "safety": 9,
+   "planning": 16
+  },
+  "model": "gpt-5.4",
+  "measured": "2026-11-30"
+ }
+}

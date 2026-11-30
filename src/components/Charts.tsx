@@ -1,5 +1,6 @@
 "use client";
 import { getWorkspace } from "@/lib/brands";
+import { inVoice } from "@/lib/wording";
 import Link from "next/link";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import {
@@ -250,7 +251,7 @@ export function KpiRow({ rows, spec, compareLabel }: { rows: Row[]; spec: Widget
         const shown = typeof value === "number" && kind === "change" ? `${value > 0 ? "+" : ""}${formatNumber(value, fmt)}` : formatNumber(value, fmt);
         return (
           <div className="kpi" key={i}>
-            <div className="kpi__label" title={`${label}. ${kindHelp(kind)}`}>{label}</div>
+            <div className="kpi__label" title={`${label}. ${kindHelp(kind)}`}>{inVoice(label, getWorkspace().terms)}</div>
             <div className="kpi__value">
               {shown}
               <span className={`kpi__kind kpi__kind--${kind}`} title={kindHelp(kind)}>{KIND_LABEL[kind]}</span>

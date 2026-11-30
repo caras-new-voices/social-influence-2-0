@@ -1,0 +1,93 @@
+{
+ "industry": "hair-care",
+ "status": "draft",
+ "drafted_by": "gpt-5.5",
+ "drafted": "2026-11-30",
+ "terms": {
+  "entity": "brand",
+  "offer": "hair product",
+  "offers": "hair products",
+  "commit": "buy",
+  "committed": "bought"
+ },
+ "dimensions": [
+  {
+   "key": "results",
+   "label": "Hair results",
+   "about": "Visible and touchable outcomes such as shine, softness, smoothness, bounce, volume, fullness, curls holding, and hair looking healthier; this is about the end result, not why the product repaired damage or treated the scalp."
+  },
+  {
+   "key": "repair",
+   "label": "Damage repair",
+   "about": "Comments about breakage, bleach damage, heat protection, bond repair, masks bringing hair back, and protecting hair during color services; this does not include normal softness or shine unless the person frames it as damage recovery."
+  },
+  {
+   "key": "scalp",
+   "label": "Scalp and dandruff",
+   "about": "Dandruff, oily scalp, dry scalp, buildup, hard water, detox shampoo, scalp feeling clean or soothed, and wash-day freshness; this does not include hair growth or shedding claims."
+  },
+  {
+   "key": "growth",
+   "label": "Growth and shedding",
+   "about": "Hair fall, thinning, density, new growth, length retention, anti-breakage serums, and whether a serum helps reduce shedding; this is separate from repairing already-damaged hair."
+  },
+  {
+   "key": "typefit",
+   "label": "Hair type fit",
+   "about": "Whether the product suits fine, thin, curly, bleached, gray, natural, relaxed, or extension hair, and whether advice applies to that hair type; this is about suitability, not the product feeling greasy or clean after use."
+  },
+  {
+   "key": "feel",
+   "label": "Weight and residue",
+   "about": "How the product sits in the hair: greasy, oily, heavy, sticky, crunchy, drying, tangly, residue-free, lightweight, or non-greasy; this does not cover the broader visual result like shine or volume."
+  },
+  {
+   "key": "price",
+   "label": "Price and value",
+   "about": "Affordability, coupons, salon-versus-at-home savings, whether it is worth the money, cheaper alternatives, professional discounts, and complaints that a routine costs too much."
+  }
+ ],
+ "buying": "Commitment comments usually say they are adding it to their routine or cart, asking for links, price, coupons, where to find it, whether it was discontinued, or saying they just ordered, bought, are running to buy, or need to try it.",
+ "harm": {
+  "applies": true,
+  "kinds": [
+   {
+    "key": "hairdamage",
+    "label": "Hair or scalp damage",
+    "about": "People say a product, formula, heat tool, bleach, or routine damaged their hair or scalp, burned the hair, caused breakage, or made them stop using it."
+   },
+   {
+    "key": "reaction",
+    "label": "Allergy or irritation",
+    "about": "Formula changes, fragrance, scalp sensitivity, breakouts, and allergy concerns where the worry is a personal reaction rather than the product simply not performing."
+   },
+   {
+    "key": "shedding",
+    "label": "Hair fall concern",
+    "about": "Comments about hair falling out, thinning, or shedding badly, including fears that a product will not help or could make the problem worse."
+   },
+   {
+    "key": "worry",
+    "label": "Ingredient safety worry",
+    "about": "Non-personal safety worries such as claims about lawsuits, banned ingredients, reproductive toxicity, infertility links, or needing to research what is in the product."
+   }
+  ]
+ },
+ "notes": "The sample is heavily skewed toward K18 and salon transformation content, so product judgments are mixed with comments on colorists, haircuts, and client results. Pantene and Head & Shoulders comments give clearer mass-market cues around price, scent, dandruff, and coupons, but there are fewer of them. Scent comes up, especially good shampoo smell versus chemical fragrance, but it was not as large as the performance, scalp, fit, and value themes.",
+ "fit": {
+  "sample": 400,
+  "judging": 95,
+  "fit_none_of_them": 23,
+  "shares": {
+   "results": 19,
+   "repair": 11,
+   "scalp": 6,
+   "growth": 6,
+   "typefit": 8,
+   "feel": 9,
+   "price": 13
+  },
+  "model": "gpt-5.4",
+  "measured": "2026-11-30"
+ }
+}

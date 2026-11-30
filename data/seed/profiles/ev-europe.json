@@ -1,0 +1,93 @@
+{
+ "industry": "ev-europe",
+ "status": "draft",
+ "drafted_by": "gpt-5.5",
+ "drafted": "2026-11-30",
+ "terms": {
+  "entity": "brand",
+  "offer": "car",
+  "offers": "cars",
+  "commit": "buy",
+  "committed": "bought"
+ },
+ "dimensions": [
+  {
+   "key": "price",
+   "label": "Price and running cost",
+   "about": "Comments judge the car on purchase price, lease/monthly cost, discounts, insurance, depreciation, service cost, fuel versus electricity savings, and whether it is good value for the money."
+  },
+  {
+   "key": "battery",
+   "label": "Range and charging",
+   "about": "This covers real-world range, kWh use, battery size, battery health, degradation, charging speed, home charging, fast charging and charging infrastructure; it does not cover software features unless they affect charging."
+  },
+  {
+   "key": "quality",
+   "label": "Reliability and build",
+   "about": "People talk about defects, recalls, warranty, mechanical durability, parts, service history, corrosion, Chinese parts, and whether the car will last; this is about dependability, not whether the car is fun to drive."
+  },
+  {
+   "key": "driving",
+   "label": "Performance and feel",
+   "about": "This includes acceleration, torque, top speed, handling, braking feel, comfort on the road, and the loss of engine noise/manual driving that some people miss in EVs."
+  },
+  {
+   "key": "design",
+   "label": "Design and practicality",
+   "about": "Comments judge exterior styling, interior look, boot space, seats, family usability, body style, colour, and whether it feels premium or cheap; this is about layout and appeal, not reliability."
+  },
+  {
+   "key": "tech",
+   "label": "Software and driver assist",
+   "about": "This covers FSD/autopilot, robotaxi talk, OTA updates, apps, screens, driver profiles, maps, cameras and other smart features; do not put basic battery range or charging speed here."
+  },
+  {
+   "key": "trust",
+   "label": "Brand and origin trust",
+   "about": "People judge whether they trust Tesla, BYD, XPENG, VW, Renault and other brands, often through Chinese-versus-European origin, tariffs, dealer/importer behaviour, Elon Musk, or past scandals like dieselgate."
+  }
+ ],
+ "buying": "A commitment signal is usually someone asking the final price, lease terms, discount, delivery cost, charger choice, warranty or availability, or saying they bought/ordered a Model Y, XPENG, Polestar, Kia EV, Renault or similar and are comparing it with one or two alternatives.",
+ "harm": {
+  "applies": true,
+  "kinds": [
+   {
+    "key": "worry",
+    "label": "Safety worry",
+    "about": "People worry that EVs, autonomous driving, weak brakes, tyres, recalls, batteries or cheap parts could make the car unsafe, even when no crash is reported."
+   },
+   {
+    "key": "crash",
+    "label": "Road crashes",
+    "about": "Several comments and captions discuss collisions, bad driving, not giving way, roundabout mistakes, scooters and cars being hit."
+   },
+   {
+    "key": "injury",
+    "label": "Passenger injury",
+    "about": "There are reports of people, including a child and a teenage scooter rider, being hurt or taken to hospital after car crashes."
+   },
+   {
+    "key": "fire",
+    "label": "Battery fire fear",
+    "about": "Some comments frame electric cars as dangerous or ‘rubbish’ because of fire or emergency-service risk, including references to firefighters and EVs."
+   }
+  ]
+ },
+ "notes": "The sample is very noisy: many captions and comments are about used combustion cars, motorsport, politics, giveaways or unrelated creator content, so the profile focuses on the EV and car-purchase comments that recur. It does not give much clean evidence on aftersales experience by each named brand, but it does show strong discussion around Chinese entrants, Tesla, charging, range, price and trust.",
+ "fit": {
+  "sample": 400,
+  "judging": 175,
+  "fit_none_of_them": 7,
+  "shares": {
+   "price": 39,
+   "battery": 19,
+   "quality": 22,
+   "driving": 25,
+   "design": 36,
+   "tech": 11,
+   "trust": 16
+  },
+  "model": "gpt-5.4",
+  "measured": "2026-11-30"
+ }
+}

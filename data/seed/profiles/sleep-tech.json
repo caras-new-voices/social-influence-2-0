@@ -1,0 +1,72 @@
+{
+ "industry": "sleep-tech",
+ "status": "draft",
+ "drafted_by": "gpt-5.5",
+ "drafted": "2026-11-30",
+ "terms": {
+  "entity": "brand",
+  "offer": "product",
+  "offers": "products",
+  "commit": "buy",
+  "committed": "bought"
+ },
+ "dimensions": [
+  {
+   "key": "price",
+   "label": "Price and subscription",
+   "about": "People judge whether the product is worth the money, especially high device prices, paid memberships, discounts, credits, and whether a no-subscription alternative like Garmin, RingConn, or Femometer is a better deal."
+  },
+  {
+   "key": "tracking",
+   "label": "Tracking accuracy",
+   "about": "This covers trust in the numbers: sleep stages, HR, HRV, recovery, stress, steps, cycle signals, glucose claims, sensor sampling, tattoo issues, and whether the algorithm misreads the body; it does not include whether the product improves sleep."
+  },
+  {
+   "key": "battery",
+   "label": "Battery and charging",
+   "about": "People talk about how long the watch, ring, or band lasts, whether it survives workouts and GPS, whether it becomes another thing to charge, battery failures, and charger convenience."
+  },
+  {
+   "key": "wearability",
+   "label": "Comfort and wear",
+   "about": "This includes ring finger choice, band fit, bulk, slipping straps, wearing it to sleep or during workouts, fob or ankle-band workarounds, and whether the device looks good enough to wear daily."
+  },
+  {
+   "key": "results",
+   "label": "Sleep and recovery results",
+   "about": "People judge whether the product actually helps them sleep cooler, stop night sweats, recover better, train smarter, or feel more rested; this is about felt outcomes, not whether the metrics are technically accurate."
+  },
+  {
+   "key": "ecosystem",
+   "label": "Apps and compatibility",
+   "about": "This covers whether the product works with a phone, OS version, app, charger, ring generation, accessory, Runna, Apple Health, Garmin/Apple systems, or older models; it does not cover battery life or price."
+  },
+  {
+   "key": "privacy",
+   "label": "Data privacy and trust",
+   "about": "Some comments judge whether the brand can be trusted with health data, whether the device feels like surveillance, who data may be sold to, and whether privacy claims are believable."
+  }
+ ],
+ "buying": "A commitment comment usually sounds like someone asking if it is worth it, which model, size, band, mattress, or discount to use, whether it works with their setup, or saying they just ordered, upgraded, switched, or need one for themselves or their partner.",
+ "harm": {
+  "applies": false,
+  "kinds": []
+ },
+ "notes": "The sample is very noisy: many Apple Watch comments are really about iPhones, general tech, podcasts, or unrelated news, so I treated only wearable, sleep, health, and purchase comments as category signals. Eight Sleep, Oura, WHOOP, Apple Watch, Chilipad, and a few Sleep Number/Tempur-Pedic mentions drive most of the profile; BedJet, Bryte, Bedgear, Layla, Orion, and Ooler/Sleepme had little usable on-topic audience feedback here. I was unsure whether to count privacy and health-anxiety concerns as harm, but the comments mostly frame them as trust or stress concerns rather than reported injury or illness from the products.",
+ "fit": {
+  "sample": 400,
+  "judging": 95,
+  "fit_none_of_them": 21,
+  "shares": {
+   "price": 13,
+   "tracking": 8,
+   "battery": 11,
+   "wearability": 15,
+   "results": 4,
+   "ecosystem": 15,
+   "privacy": 8
+  },
+  "model": "gpt-5.4",
+  "measured": "2026-11-30"
+ }
+}

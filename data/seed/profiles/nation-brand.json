@@ -1,0 +1,99 @@
+{
+ "industry": "nation-brand",
+ "status": "draft",
+ "drafted_by": "gpt-5.5",
+ "drafted": "2026-11-30",
+ "terms": {
+  "entity": "country",
+  "offer": "cause",
+  "offers": "causes",
+  "commit": "support",
+  "committed": "supported",
+  "intent": "support"
+ },
+ "dimensions": [
+  {
+   "key": "gaza",
+   "label": "Gaza conduct",
+   "about": "Judgment of Israel’s actions in Gaza and toward Palestinians: bombing, civilian deaths, starvation, aid, displacement, genocide claims, occupation and prison conditions; keep legal/diplomatic remedies in international standing."
+  },
+  {
+   "key": "security",
+   "label": "Security and defence",
+   "about": "Views on Israel’s need to protect itself from Hamas, Iran, terrorism, hostile neighbours and aviation or border threats; this is about safety and military necessity, not moral judgment of Gaza casualties."
+  },
+  {
+   "key": "leadership",
+   "label": "Leaders and politics",
+   "about": "Opinions on Netanyahu, Ben Gvir, Israeli parties, courts, accountability for October 7, corruption, elections and whether leaders are strong or criminal; do not put general country identity here."
+  },
+  {
+   "key": "standing",
+   "label": "Global standing",
+   "about": "How Israel is treated by the UN, ICC, other governments, sports bodies, universities and media, including war-crimes warrants, two-state arguments, recognition, walkouts and pariah status."
+  },
+  {
+   "key": "identity",
+   "label": "Jewish identity",
+   "about": "Comments about Zionism, antisemitism, biblical claims, Jewish history, Am Israel Chai, Christian support for Israel and whether criticism of Israel is anti-Jewish; keep policy-only criticism in the relevant policy dimension."
+  },
+  {
+   "key": "pressure",
+   "label": "Boycott and pressure",
+   "about": "Calls to boycott Israel-linked products, artists, sponsors, platforms, weapons, oil, aid or lobby money, as well as arguments against those boycotts; this is about pressure tactics rather than the underlying Gaza issue."
+  },
+  {
+   "key": "alliances",
+   "label": "Regional alliances",
+   "about": "Talk about Israel’s ties and conflicts with the US, Turkey, Iran, Morocco, Gulf states, Egypt, Lebanon, Jordan, Greece and wider Arab or Muslim politics; use this when the point is the relationship between states."
+  }
+ ],
+ "buying": "A comment signalling commitment usually sounds like open support: “Am Israel Chai,” “God bless Israel,” Israeli flags, praise for Bibi or the IDF, prayers for Israel’s safety, or questions about visiting, aliyah, donating or otherwise standing with Israel.",
+ "harm": {
+  "applies": true,
+  "kinds": [
+   {
+    "key": "civilian",
+    "label": "Civilian deaths",
+    "about": "Reports or accusations of Palestinians, including children and families, being killed by Israeli bombing, strikes, collapsed buildings or shootings."
+   },
+   {
+    "key": "deprivation",
+    "label": "Hunger and aid",
+    "about": "Fear or reports of starvation, lack of medicine, blocked aid, injured people without treatment and appeals for donations or evacuation from Gaza."
+   },
+   {
+    "key": "detention",
+    "label": "Prison abuse",
+    "about": "Claims of torture, harsh prison conditions, hunger strikes, political detention, lack of trial and abuse of Palestinian or Gaza prisoners."
+   },
+   {
+    "key": "antisemitic",
+    "label": "Jewish safety",
+    "about": "Reports or fears that Jews or Israel supporters are being harassed, threatened, assaulted, excluded or targeted because of antisemitism."
+   },
+   {
+    "key": "worry",
+    "label": "Future danger",
+    "about": "Unrealized fears of escalation, wider war, terrorism, aviation attacks, unsafe borders, revenge attacks or more people being hurt if leaders do not act."
+   }
+  ]
+ },
+ "notes": "The sample is very noisy and multilingual, with many posts and comments not really about Israel, so the profile leans on the repeated Israel/Gaza, Zionism, diplomacy and boycott themes. “Offer” is awkward for a country; here it is treated as a political/national cause people support or reject rather than a product people buy. The sample is heavily conflict-focused and says little about tourism, daily life, business, technology or culture in Israel except in passing.",
+ "fit": {
+  "sample": 400,
+  "judging": 105,
+  "fit_none_of_them": 5,
+  "shares": {
+   "gaza": 25,
+   "security": 12,
+   "leadership": 12,
+   "standing": 4,
+   "identity": 20,
+   "pressure": 7,
+   "alliances": 20
+  },
+  "model": "gpt-5.4",
+  "measured": "2026-11-30"
+ }
+}
