@@ -3,7 +3,8 @@ import type { Row } from "@/lib/db";
 import { importBatch, isAuthorized, listImports } from "@/lib/imports";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+// The last piece of a load relabels its industry before answering, which can take a minute by itself.
+export const maxDuration = 300;
 
 /** Request bodies above this size should go through the CLI (Vercel caps function bodies at 4.5 MB). */
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -16,6 +17,8 @@ interface ImportBody {
   posts?: Row[];
   comments?: Row[];
   influencers?: Row[];
+  /** True on every piece of a multi-part load except the last. */
+  more?: boolean;
 }
 
 /** Latest imports, newest first. */
@@ -56,7 +59,9 @@ export async function POST(req: Request) {
       posts: body.posts,
       comments: body.comments,
       influencers: body.influencers,
+      more: body.more === true,
     });
+    if (body.more === true) return NextResponse.json(result, { status: 201 });
     // New posts and comments are read by the model, and the saved dashboards warmed, after the answer is sent.
     const auth = req.headers.get("authorization");
     after(() => fetch(new URL("/api/cron/upkeep", req.url), { method: "POST", headers: auth ? { authorization: auth } : {}, signal: AbortSignal.timeout(10_000) }).catch(() => {}));

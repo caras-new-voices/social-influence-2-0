@@ -14,7 +14,8 @@ import { recordUsage } from "./usage";
  *
  * The instructions are the ones the offline scripts use (scripts/classify_posts.py,
  * classify_flags.py, classify_products.py, classify_switching.py, classify_extras.py), with the
- * stricter second readings folded into one reading by a stronger model. Nothing here names a
+ * stricter second readings folded into one reading by a stronger model. Comments are sorted by a
+ * cheap first look, and only the ones about the brand get that reading (readCommentsInSteps). Nothing here names a
  * brand or an industry: the lists come from the database and the seed files.
  *
  * Readings are stored in live_post_labels and live_comment_labels. Themes show at once; the
@@ -27,10 +28,12 @@ const MODEL = () => process.env.CLASSIFY_MODEL?.trim() || "gpt-5.4";
 /** The hook and "about the brand" come from the model and the instructions the seed labels were made with, so new posts are read the same way. */
 const FIRST_MODEL = () => process.env.CLASSIFY_FIRST_MODEL?.trim() || "gpt-5.4-mini";
 /** The most rows read in one day, so a mistaken import cannot run up a large bill. */
-const DAILY_LIMIT = () => Number(process.env.CLASSIFY_DAILY_LIMIT ?? 30000) || 30000;
+const DAILY_LIMIT = () => Number(process.env.CLASSIFY_DAILY_LIMIT ?? 100000) || 100000;
 const POST_BATCH = 20;
 const COMMENT_BATCH = 30;
-const PARALLEL = 4;
+const PARALLEL = 6;
+/** Comments sorted in one cheap request before the strict reading. */
+const SORT_BATCH = 40;
 const ATTRIBUTES = ["price", "efficacy", "ease", "durability", "safety", "service"];
 const NONE = "none";
 const SEVERAL = "several";
@@ -220,7 +223,7 @@ function commentSchema(l: Lists) {
   });
 }
 
-interface Spend { input: number; output: number; cached: number; calls: number; started: number }
+interface Spend { input: number; output: number; cached: number; calls: number; started: number; first?: { input: number; output: number; calls: number } }
 async function ask(client: OpenAI, system: string, payload: unknown, format: ReturnType<typeof schema>, spend: Spend, model = MODEL()): Promise<Json[]> {
   const res = await client.chat.completions.create({
     model,
@@ -231,11 +234,17 @@ async function ask(client: OpenAI, system: string, payload: unknown, format: Ret
       { role: "user", content: JSON.stringify(payload) },
     ],
   });
-  spend.input += res.usage?.prompt_tokens ?? 0;
-  spend.output += res.usage?.completion_tokens ?? 0;
+  // The cheap first readings are counted apart, so the usage page prices each model's tokens at its own rate.
+  const bucket = model !== MODEL() ? (spend.first ??= { input: 0, output: 0, calls: 0 }) : spend;
+  bucket.input += res.usage?.prompt_tokens ?? 0;
+  bucket.output += res.usage?.completion_tokens ?? 0;
+  if (bucket !== spend) { bucket.calls += 1; return parseLabels(res.choices[0]?.message?.content); }
   spend.cached += res.usage?.prompt_tokens_details?.cached_tokens ?? 0;
   spend.calls += 1;
-  const parsed = JSON.parse(res.choices[0]?.message?.content ?? "{}") as { labels?: Json[] };
+  return parseLabels(res.choices[0]?.message?.content);
+}
+function parseLabels(content: string | null | undefined): Json[] {
+  const parsed = JSON.parse(content ?? "{}") as { labels?: Json[] };
   return Array.isArray(parsed.labels) ? parsed.labels : [];
 }
 
@@ -281,6 +290,72 @@ export interface CommentReading {
   segment_id: number; comment_id: number; about: string; attribute: string | null; buying: boolean; product: string | null;
   switch_kind: string | null; switch_from: string | null; switch_to: string | null; wish_attribute: string | null; price_view: string | null; price_versus: string | null;
   ad_view: string | null; loyalty: string | null; safety_issue: string | null; safety_own: boolean | null;
+}
+
+/** The first, cheap look at a comment: only what it is about. Most comments are about the creator or nothing at all and need no more. */
+function sortSystem(ind: Industry): string {
+  return `You read audience comments on social media posts for a market research dashboard about: ${about(ind)}.
+
+Each post is filed under a tracked brand and comes with its caption and some of its comments. ${DATA_RULE}
+
+For each comment return about: what the comment is about.
+- "brand": the tracked brand, its product, its advert, its price, where to buy it, a discount code for it, or the commenter's experience with it. Also a comment about a rival brand's product in the same category.
+- "category": the product category or the problem it solves, without a specific brand.
+- "creator": the creator or the video itself: their looks, outfit, voice, home, partner, editing, other content, a request for another video, or a question about an item that is not the tracked product.
+- "other": anything else with content, including other products in the post that are outside the category.
+- "noise": no content: only emojis, only tags of friends, giveaway entries, spam, single words like "first".
+A comment like "need this", "where can I get it?" or "what is it called?" is "brand" only when the caption shows the post is mainly about the tracked brand's product; otherwise "other". Praise such as "love it" or "so pretty" is "creator" unless it clearly refers to the product. When unsure between "brand" and something else, choose "brand": those comments are read again.`;
+}
+const SORT_SCHEMA = () => schema("comment_about", { about: str(["brand", "category", "creator", "other", "noise"]) });
+const blank = (c: CommentRow, subject: string): CommentReading => ({
+  segment_id: c.segment_id, comment_id: Number(c.comment_id), about: subject, attribute: null, buying: false, product: null,
+  switch_kind: null, switch_from: null, switch_to: null, wish_attribute: null, price_view: null, price_versus: null, ad_view: null, loyalty: null, safety_issue: null, safety_own: null,
+});
+
+/**
+ * Reads comments in two steps, as the first labels were made: a cheap look at what each comment is
+ * about, then the strict reading only for the comments about the brand or its category (and the
+ * ones the supplier tagged as a reaction to a paid post, which can be about anything). About three
+ * comments in four stop at the first step, which is what makes a large import affordable. Measured
+ * against the first labels it finds about one brand comment in ten fewer; sending every doubtful
+ * comment on to the strict reading was tried, cost nearly as much as reading everything, and found
+ * no more of them.
+ * A group whose request fails is left out, to be tried again on the next run.
+ */
+async function readCommentsInSteps(client: OpenAI, ind: Industry, l: Lists, rows: CommentRow[], spend: Spend, onFail: (e: Error) => void = () => {}): Promise<CommentReading[]> {
+  const out: CommentReading[] = [];
+  const strict: CommentRow[] = [];
+  await inParallel(chunks(rows, SORT_BATCH), PARALLEL, async (batch) => {
+    try {
+      const groups = new Map<string, { brand: string; caption: string; comments: Array<{ i: number; text: string }> }>();
+      batch.forEach((c, i) => {
+        const key = `${c.segment_id}:${c.post_id}`;
+        if (!groups.has(key)) groups.set(key, { brand: c.brand, caption: (c.caption ?? "").slice(0, 300), comments: [] });
+        groups.get(key)!.comments.push({ i, text: c.text.slice(0, 300) });
+      });
+      const seen = new Set<number>();
+      for (const a of await ask(client, sortSystem(ind), [...groups.values()], SORT_SCHEMA(), spend, FIRST_MODEL())) {
+        const i = Number(a.i);
+        if (!Number.isInteger(i) || i < 0 || i >= batch.length || seen.has(i)) continue;
+        seen.add(i);
+        const subject = String(a.about);
+        if (subject === "brand" || subject === "category" || batch[i].tagged_ad) strict.push(batch[i]);
+        else out.push(blank(batch[i], ["creator", "other", "noise"].includes(subject) ? subject : "other"));
+      }
+    } catch (e) {
+      onFail(e as Error);
+    }
+  });
+  // Kept in post order, so a post's comments go to the strict reading together under one caption.
+  strict.sort((a, b) => a.segment_id - b.segment_id || String(a.post_id).localeCompare(String(b.post_id)) || Number(a.comment_id) - Number(b.comment_id));
+  await inParallel(chunks(strict, COMMENT_BATCH), PARALLEL, async (batch) => {
+    try {
+      out.push(...(await readComments(client, ind, l, batch, spend)));
+    } catch (e) {
+      onFail(e as Error);
+    }
+  });
+  return out;
 }
 
 async function readComments(client: OpenAI, ind: Industry, l: Lists, batch: CommentRow[], spend: Spend): Promise<CommentReading[]> {
@@ -453,26 +528,25 @@ export async function readNewRows(db: Db, budgetMs: number, log: (m: string) => 
                 (SELECT left(p.text, 300) FROM posts_raw p WHERE p.segment_id = c.segment_id AND p.post_id = c.post_id) AS caption,
                 (SELECT coalesce(p.product, lp.product) FROM posts_raw p LEFT JOIN live_post_labels lp ON lp.segment_id = p.segment_id AND lp.post_id = p.post_id WHERE p.segment_id = c.segment_id AND p.post_id = c.post_id) AS post_product
          ${PENDING_COMMENTS} ORDER BY c.segment_id, c.post_id, c.comment_id LIMIT $2`,
-        [ind.id, Math.min(COMMENT_BATCH * PARALLEL * 2, allowance)],
+        [ind.id, Math.min(SORT_BATCH * PARALLEL * 3, allowance)],
       );
       if (!rows.length) break;
-      let got = 0;
-      await inParallel(chunks(rows, COMMENT_BATCH), PARALLEL, async (batch) => {
-        if (left() < 5_000) return;
-        try {
-          const read = await readComments(client, ind, l, batch, spend);
-          await storeComments(db, read, model);
-          got += read.length;
-        } catch (e) {
-          done.failed += 1;
-          log(`${ind.id}: a batch of comments failed: ${(e as Error).message.slice(0, 160)}`);
-        }
+      const read = await readCommentsInSteps(client, ind, l, rows, spend, (e) => {
+        done.failed += 1;
+        log(`${ind.id}: a batch of comments failed: ${e.message.slice(0, 160)}`);
       });
+      // In pieces: one statement with several hundred rows of text is slow to send.
+      for (const part of chunks(read, 250)) await storeComments(db, part, model);
+      const got = read.length;
       done.comments += got; allowance -= got; wrote ||= got > 0;
       if (!got) break;
     }
     if (spend.calls) {
       await recordUsage({ kind: "classify", label: `Reading new posts and comments: ${ind.name}`, provider: "openai", model, input: spend.input, output: spend.output, cached: spend.cached, rounds: spend.calls, durationMs: Date.now() - spend.started, automatic: true })
+        .catch((e: Error) => log(`usage not recorded: ${e.message}`));
+    }
+    if (spend.first?.calls) {
+      await recordUsage({ kind: "classify", label: `Reading new posts and comments, first look: ${ind.name}`, provider: "openai", model: FIRST_MODEL(), input: spend.first.input, output: spend.first.output, rounds: spend.first.calls, automatic: true })
         .catch((e: Error) => log(`usage not recorded: ${e.message}`));
     }
     // The corrections (paid, about, comment columns) pick the new readings up on the next classifyPosts run.
@@ -505,7 +579,7 @@ export async function previewReading(db: Db, industryId: string, posts: Array<{ 
          LEFT JOIN posts_raw p ON p.segment_id = c.segment_id AND p.post_id = c.post_id ORDER BY c.segment_id, c.post_id, c.comment_id`,
       [JSON.stringify(comments)],
     );
-    await inParallel(chunks(rows, COMMENT_BATCH), PARALLEL, async (batch) => { out.comments.push(...(await readComments(client, ind, l, batch, spend))); });
+    out.comments.push(...(await readCommentsInSteps(client, ind, l, rows, spend)));
   }
   return out;
 }

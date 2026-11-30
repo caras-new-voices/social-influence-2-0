@@ -24,6 +24,11 @@ export interface ImportInput {
   coversFrom?: string | null;
   coversTo?: string | null;
   source: string;
+  /**
+   * This batch is one piece of a larger load and more follow: the rows are stored, and the
+   * labelling and the new-data events wait for the last piece (sent without this).
+   */
+  more?: boolean;
 }
 
 export type ImportRecord = {
@@ -236,6 +241,10 @@ export async function importBatch(input: ImportInput): Promise<ImportResult> {
   }
   // New or changed segments change who the tracked brands are.
   await loadWorkspace(db);
+  if (input.more) {
+    const [rec] = await db.query<ImportRecord>(`${IMPORT_SELECT} WHERE id = $1`, [importId]);
+    return { import: rec, events: [] };
+  }
   // New posts get their themes and hooks before anyone looks at them.
   await classifyPosts(db, 60_000).catch((e: Error) => console.error("[themes] classification after import failed:", e.message));
   const after = await getCoverage();

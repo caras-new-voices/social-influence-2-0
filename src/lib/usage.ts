@@ -21,6 +21,8 @@ const DEFAULT_PRICES: Array<[string, [number, number]]> = [
   ["sonnet", [3, 15]],
   ["haiku", [1, 5]],
   ["realtime", [4, 16]],
+  // A small model costs about a fifth of its family's full one. Before "gpt", so it is matched first.
+  ["mini", [0.25, 2]],
   ["gpt", [1.25, 10]],
 ];
 const FALLBACK_PRICE: [number, number] = [3, 15];
