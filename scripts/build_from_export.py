@@ -179,6 +179,7 @@ for n, r in enumerate(stream("influencers"), 1):
 # ---------------------------------------------------------------- posts
 seen = set()
 in_pack = no_id = 0
+site_post_ids = {}   # the same by the site's segment, for a comment filed under another export segment of the same brand
 post_ids = {}   # the supplier's (segment, post id) -> the id used here, so a comment finds its post without working it out again
 for n, r in enumerate(stream("posts"), 1):
     progress("posts", n)
@@ -188,6 +189,7 @@ for n, r in enumerate(stream("posts"), 1):
     if r.get("platform_post_id") in (None, "") and not by_url.get((sid, r.get("url"))): no_id += 1; continue
     pid = post_id(sid, r["platform"], r["platform_post_id"], r.get("url"))
     post_ids[(int(r["segment_id"]), int(r["post_id"]))] = pid
+    site_post_ids[(sid, int(r["post_id"]))] = pid
     if (sid, pid) in seen: continue
     seen.add((sid, pid))
     fol = num(r.get("author_followers"))
@@ -220,7 +222,7 @@ for n, r in enumerate(stream("comments"), 1):
     s = seg.get(int(r["segment_id"]))
     if not s or (ONLY and s[0] != ONLY): continue
     industry, brand, sid = s
-    pid = post_ids.get((int(r["segment_id"]), int(r["post_id"])))
+    pid = post_ids.get((int(r["segment_id"]), int(r["post_id"]))) or site_post_ids.get((sid, int(r["post_id"])))
     if pid is None or (sid, pid) not in post_keys: orphans += 1; continue
     if sid in shared:
         k = (sid, r.get("platform_comment_id") or r["comment_id"])

@@ -300,6 +300,8 @@ ALTER TABLE live_comment_labels ADD COLUMN IF NOT EXISTS safety_issue text;
 ALTER TABLE live_comment_labels ADD COLUMN IF NOT EXISTS safety_own boolean;
 ALTER TABLE live_comment_labels ADD COLUMN IF NOT EXISTS dims text;
 ALTER TABLE live_post_labels ADD COLUMN IF NOT EXISTS dims text;
+ALTER TABLE live_comment_labels ADD COLUMN IF NOT EXISTS tries smallint NOT NULL DEFAULT 0;
+ALTER TABLE live_post_labels ADD COLUMN IF NOT EXISTS tries smallint NOT NULL DEFAULT 0;
 ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS usage jsonb;
 ALTER TABLE imports ADD COLUMN IF NOT EXISTS influencers_updated integer NOT NULL DEFAULT 0;
 ALTER TABLE imports ADD COLUMN IF NOT EXISTS segments_upserted integer NOT NULL DEFAULT 0;

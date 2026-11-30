@@ -71,7 +71,8 @@ export async function templateUpdate(d: DashboardRecord & { template?: string | 
     const matched = new Set<string>();
     let anchor: { id: string; templateY: number } | null = null;
     for (const tw of template) {
-      const mine = free.get(key(boxKey(tw)))?.shift();
+      // By the template's name; a dashboard made before boxes carried one is matched by the title as it is shown.
+      const mine = free.get(key(boxKey(tw)))?.shift() ?? free.get(key(tw.title))?.shift();
       if (mine) {
         matched.add(mine.id);
         if (definition(mine) !== definition(tw)) changed.push({ id: mine.id, title: mine.title, next: { ...tw, id: mine.id, layout: mine.layout, ...(mine.period ? { period: mine.period } : {}) } });

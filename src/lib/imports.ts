@@ -199,6 +199,16 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
  */
 /** Where the coverage from before a multi-part load is kept until its last piece arrives. */
 const LOAD_BEFORE = "load_coverage_before";
+const LOAD_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+/** Marks the industries of these segments as loaded from a fuller export than their seed pack (see loadPacks in catalog.ts). */
+async function markFuller(db: Awaited<ReturnType<typeof getDb>>, source: string, segmentIds: Iterable<number>) {
+  const ids = [...new Set(segmentIds)].filter((n) => Number.isFinite(n));
+  if (!/^export:/i.test(source) || !ids.length) return;
+  await db.query(
+    `INSERT INTO app_meta (key, value) SELECT DISTINCT 'fuller:' || industry, '1' FROM segments_raw WHERE id = ANY($1::int[]) AND industry IS NOT NULL ON CONFLICT (key) DO NOTHING`,
+    [ids],
+  );
+}
 
 export async function importBatch(input: ImportInput): Promise<ImportResult> {
   await ensureReady();
@@ -215,14 +225,18 @@ export async function importBatch(input: ImportInput): Promise<ImportResult> {
   // A load sent in pieces is one load: what was there before its first piece is kept, so the last piece can say
   // what the whole load added (a new month, a completed one). Only the first piece pays for working it out.
   const [held] = await db.query<{ value: string }>(`SELECT value FROM app_meta WHERE key = $1`, [LOAD_BEFORE]);
-  let before: Awaited<ReturnType<typeof getCoverage>>;
+  type Cov = Awaited<ReturnType<typeof getCoverage>>;
+  let kept: Cov | null = null;
   try {
-    before = held ? (JSON.parse(held.value) as typeof before) : await getCoverage();
+    const parsed = held ? (JSON.parse(held.value) as { at: number; before: Cov }) : null;
+    // Older than LOAD_MAX_AGE: left by a load that never sent its last piece. Using it would announce old months again.
+    if (parsed && Date.now() - parsed.at < LOAD_MAX_AGE_MS) kept = parsed.before;
   } catch {
-    before = await getCoverage();
+    kept = null;
   }
-  if (input.more && !held) {
-    await db.query(`INSERT INTO app_meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING`, [LOAD_BEFORE, JSON.stringify(before)]);
+  const before: Cov = kept ?? (await getCoverage());
+  if (input.more && !kept) {
+    await db.query(`INSERT INTO app_meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [LOAD_BEFORE, JSON.stringify({ at: Date.now(), before })]);
   }
   const [row] = await db.query<{ id: number }>(
     `INSERT INTO imports (source, covers_from, covers_to, status) VALUES ($1, $2, $3, 'running') RETURNING id`,
@@ -234,6 +248,7 @@ export async function importBatch(input: ImportInput): Promise<ImportResult> {
     const segs = await upsert("segments", input.segments ?? [], new Map());
     const brandRows = await db.query<{ id: number; brand: string }>(`SELECT id, brand FROM segments`);
     const brands = new Map(brandRows.map((b) => [Number(b.id), b.brand]));
+    await markFuller(db, input.source, [...(input.posts ?? []), ...(input.comments ?? [])].map((r) => Number(r.segment_id)));
     const posts = await upsert("posts", input.posts ?? [], brands);
     const comments = await upsert("comments", input.comments ?? [], brands);
     const infl = await upsert("influencers", input.influencers ?? [], brands);
@@ -286,6 +301,7 @@ export async function importLarge(source: string, feed: (push: (table: DatasetTa
     const brandRows = await db.query<{ id: number; brand: string }>(`SELECT id, brand FROM segments`);
     const brands = new Map(brandRows.map((b) => [Number(b.id), b.brand]));
     await feed(async (table, rows) => {
+      if (table === "posts" || table === "comments") await markFuller(db, source, rows.map((r) => Number(r.segment_id)));
       const c = await upsert(table, rows, brands);
       total[table].added += c.added; total[table].updated += c.updated; total[table].skipped += c.skipped;
     });

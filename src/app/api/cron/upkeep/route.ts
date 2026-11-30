@@ -36,7 +36,8 @@ async function run(req: Request) {
     // New rows first, then readings made under an earlier version of a category's profile. Both leave their
     // industry waiting for its corrections, which the second classifyPosts applies: neither may run between
     // the other and that, or the industry does not count as settled and its remaining rows are not seen.
-    const reading = url.searchParams.get("read") === "0" ? null : await readNewRows(db, Math.max(0, left() - 130_000), log);
+    const readBudget = Math.max(0, left() - 130_000);
+    const reading = url.searchParams.get("read") === "0" ? null : await readNewRows(db, readBudget, log);
     const reread = url.searchParams.get("read") === "0" ? null : await rereadDimensions(db, Math.max(0, left() - 60_000), log);
     const applied = await classifyPosts(db, Math.max(5_000, Math.min(60_000, left())), log);
     // Counted again after the corrections: while they were waiting to be applied the industry did not count as
@@ -49,7 +50,8 @@ async function run(req: Request) {
     const warm = url.searchParams.get("warm") === "0" || !settled || left() < 10_000 ? null : await warmDashboards(left() - 5_000);
     const more = !settled || (warm ? !warm.finished : url.searchParams.get("warm") !== "0");
     // Reading that returns nothing while rows wait (the model is failing) must not loop.
-    const stuck = !!reading?.enabled && (waiting > 0 || !!reread?.left) && reading.posts + reading.comments + (reread?.comments ?? 0) + (reread?.posts ?? 0) === 0 && !before.pending && !applied.pending;
+    // "Stuck" needs the reader to have had real time: a run whose first step overran simply tries again.
+    const stuck = readBudget > 40_000 && !!reading?.enabled && (waiting > 0 || !!reread?.left) && reading.posts + reading.comments + (reread?.comments ?? 0) + (reread?.posts ?? 0) === 0 && !before.pending && !applied.pending;
     const again = more && !stuck && url.searchParams.get("chain") !== "0" && n < MAX_CHAIN;
     if (again) {
       const next = new URL(url);

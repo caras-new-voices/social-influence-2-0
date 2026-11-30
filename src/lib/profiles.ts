@@ -128,7 +128,13 @@ export function getProfile(industry: string): Profile {
     broken = true;
     if (hit) base = hit.profile;
   }
-  const profile: Profile = { ...base, industry, version: stamp(base), ...(broken ? { broken: true } : { broken: undefined }) };
+  let version: string;
+  try {
+    version = stamp(base);
+  } catch {
+    base = DEFAULT_PROFILE; broken = true; version = stamp(DEFAULT_PROFILE);
+  }
+  const profile: Profile = { ...base, industry, version, ...(broken ? { broken: true } : { broken: undefined }) };
   cache.set(industry, { at: Date.now(), profile });
   return profile;
 }

@@ -6,6 +6,15 @@ import { liveReadingEnabled, pendingReads } from "@/lib/live-classify";
 
 export const dynamic = "force-dynamic";
 
+// Every open dashboard asks for this, and counting what waits scans the comments: once a minute is enough.
+const g = globalThis as unknown as { __siWaiting?: { at: number; rows: Awaited<ReturnType<typeof pendingReads>> } };
+async function waitingRows(db: Awaited<ReturnType<typeof getDb>>) {
+  if (g.__siWaiting && Date.now() - g.__siWaiting.at < 60_000) return g.__siWaiting.rows;
+  const rows = await pendingReads(db).catch(() => []);
+  g.__siWaiting = { at: Date.now(), rows };
+  return rows;
+}
+
 export async function GET() {
   try {
     await ensureReady();
@@ -21,7 +30,7 @@ export async function GET() {
       model: llmModel(),
       workspaceHeader: hasWorkspaceHeader(),
       // New posts and comments waiting for the model's reading (run /api/cron/upkeep), and whether it can read them.
-      newRows: { reader: liveReadingEnabled(), waiting: await pendingReads(db).catch(() => []) },
+      newRows: { reader: liveReadingEnabled(), waiting: await waitingRows(db) },
     });
   } catch (e) {
     return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 });

@@ -489,6 +489,8 @@ export async function pendingReads(db: Db): Promise<PendingReads[]> {
   const out: PendingReads[] = [];
   for (const ind of inds) {
     if (!(await industrySettled(db, ind.id))) continue;
+    // A profile that cannot be used: its rows cannot be read until it is fixed, so they are not work that is waiting.
+    if (getProfile(ind.id).broken) continue;
     const [p] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${PENDING_POSTS}`, [ind.id]);
     const [c] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${PENDING_COMMENTS}`, [ind.id]);
     if (Number(p.n) || Number(c.n)) out.push({ industry: ind.id, posts: Number(p.n), comments: Number(c.n) });
@@ -627,8 +629,12 @@ export interface RereadResult { comments: number; posts: number; left: number }
  * names a dimension or kind no longer in the list is dropped with the comment's old dimension.
  * An industry on the first six dimensions was read in those from the start: its rows are only
  * stamped. Without the reader, or with a profile that cannot be used, nothing is touched.
- * Works in a time budget; returns how many rows still wait.
+ * A row is settled only by an answer that names it: an empty answer is a failed request, and a row
+ * the model leaves out stays as it was. Each row is tried up to RETRIES times, least-tried first so
+ * one bad batch cannot hold the rest back; after that it is given up on and loses its old value,
+ * which belongs to a list that no longer exists. Works in a time budget; returns how many still wait.
  */
+const RETRIES = 3;
 export async function rereadDimensions(db: Db, budgetMs: number, log: (m: string) => void = () => {}): Promise<RereadResult> {
   const started = Date.now();
   const left = () => budgetMs - (Date.now() - started);
@@ -649,6 +655,15 @@ export async function rereadDimensions(db: Db, budgetMs: number, log: (m: string
       );
       return { comments: Number(c?.c ?? 0), posts: Number(c?.p ?? 0) };
     };
+    // Rows that were tried RETRIES times without an answer: given up on. Their old value is in another list's terms.
+    if (client && !l.first) {
+      const gaveUp = await db.query<{ n: number }>(
+        `UPDATE live_comment_labels SET attribute = NULL, price_view = NULL, price_versus = NULL, dims = $2, tries = 0 WHERE ${seg} AND ${stale} AND about IN ('brand', 'category') AND tries >= $3 RETURNING 1 AS n`,
+        [ind.id, ver, RETRIES],
+      );
+      const gaveUpPosts = await db.query<{ n: number }>(`UPDATE live_post_labels SET claims = NULL, dims = $2, tries = 0 WHERE ${seg} AND ${stale} AND tries >= $3 RETURNING 1 AS n`, [ind.id, ver, RETRIES]);
+      if (gaveUp.length || gaveUpPosts.length) { log(`${ind.id}: gave up on ${gaveUp.length} comments and ${gaveUpPosts.length} posts after ${RETRIES} tries`); await markFlagsStale(db, ind.id); }
+    }
     let waiting = await count();
     if (!waiting.comments && !waiting.posts) {
       // Only comments that are not about the brand are left: they have no dimension to read again.
@@ -670,20 +685,25 @@ export async function rereadDimensions(db: Db, budgetMs: number, log: (m: string
         `SELECT l.segment_id, l.comment_id, left(c.text, 300) AS text, l.wish_attribute, l.safety_issue,
                 (SELECT left(p.text, 250) FROM posts_raw p WHERE p.segment_id = l.segment_id AND p.post_id = c.post_id) AS caption
            FROM live_comment_labels l LEFT JOIN comments_raw c ON c.segment_id = l.segment_id AND c.comment_id = l.comment_id
-          WHERE l.${seg} AND l.${stale} AND l.about IN ('brand', 'category') ORDER BY l.segment_id, l.comment_id LIMIT $3`,
+          WHERE l.${seg} AND l.${stale} AND l.about IN ('brand', 'category') ORDER BY l.tries, l.segment_id, l.comment_id LIMIT $3`,
         [ind.id, ver, SORT_BATCH * PARALLEL * 2],
       );
       if (!rows.length) break;
+      await db.query(
+        `UPDATE live_comment_labels l SET tries = l.tries + 1 FROM jsonb_to_recordset($1::jsonb) AS t(segment_id integer, comment_id bigint) WHERE l.segment_id = t.segment_id AND l.comment_id = t.comment_id`,
+        [JSON.stringify(rows.map((r) => ({ segment_id: r.segment_id, comment_id: Number(r.comment_id) })))],
+      );
       let got = 0;
       await inParallel(chunks(rows, SORT_BATCH), PARALLEL, async (batch) => {
         if (left() < 10_000) return;
         try {
           const payload = batch.map((c, i) => ({ i, caption: c.caption ?? "", comment: c.text ?? "" }));
           const [one, two] = await Promise.all([ask(client, verifySystem(ind, l), payload, VERIFY_SCHEMA(l), spend), ask(client, verifySystem(ind, l), payload, VERIFY_SCHEMA(l), spend)]);
+          if (!one.length || !two.length) throw new Error("an empty answer");
           const second = new Map(two.map((a) => [Number(a.i), String(a.attribute)]));
           const first = new Map(one.map((a) => [Number(a.i), String(a.attribute)]));
-          // Every comment of the group is settled by this round: one the model left out, or whose text is gone, ends with no dimension.
-          const upd = batch.map((c, i) => {
+          // Only a comment both readings answered is settled. One left out stays as it is and is tried again.
+          const upd = batch.map((c, i) => ({ c, i })).filter(({ i }) => first.has(i) && second.has(i)).map(({ c, i }) => {
             const a = first.get(i);
             const attribute = a && l.dims.includes(a) && second.get(i) === a ? a : null;
             return {
@@ -694,7 +714,7 @@ export async function rereadDimensions(db: Db, budgetMs: number, log: (m: string
           });
           await db.query(
             `UPDATE live_comment_labels l SET attribute = t.attribute, wish_attribute = t.wish, safety_issue = t.safety, safety_own = CASE WHEN t.safety IS NULL THEN NULL ELSE l.safety_own END,
-                    price_view = CASE WHEN t.price THEN l.price_view END, price_versus = CASE WHEN t.price THEN l.price_versus END, dims = $2
+                    price_view = CASE WHEN t.price THEN l.price_view END, price_versus = CASE WHEN t.price THEN l.price_versus END, dims = $2, tries = 0
                FROM jsonb_to_recordset($1::jsonb) AS t(segment_id integer, comment_id bigint, attribute text, price boolean, wish text, safety text)
               WHERE l.segment_id = t.segment_id AND l.comment_id = t.comment_id`,
             [JSON.stringify(upd), ver],
@@ -708,22 +728,27 @@ export async function rereadDimensions(db: Db, budgetMs: number, log: (m: string
       out.comments += got; waiting.comments -= got; wrote = true;
     }
     // --- posts: what the caption claims, in the new list (the old claims stay until the new ones are in)
-    while (waiting.comments <= 0 && waiting.posts > 0 && left() > 20_000) {
+    while (waiting.posts > 0 && left() > 20_000) {
       const rows = await db.query<{ segment_id: number; post_id: number | string; brand: string; text: string | null }>(
         `SELECT l.segment_id, l.post_id, p.brand, left(p.text, 500) AS text FROM live_post_labels l LEFT JOIN posts_raw p ON p.segment_id = l.segment_id AND p.post_id = l.post_id
-          WHERE l.${seg} AND l.${stale} ORDER BY l.segment_id, l.post_id LIMIT $3`,
+          WHERE l.${seg} AND l.${stale} ORDER BY l.tries, l.segment_id, l.post_id LIMIT $3`,
         [ind.id, ver, POST_BATCH * PARALLEL * 2],
       );
       if (!rows.length) break;
+      await db.query(
+        `UPDATE live_post_labels l SET tries = l.tries + 1 FROM jsonb_to_recordset($1::jsonb) AS t(segment_id integer, post_id bigint) WHERE l.segment_id = t.segment_id AND l.post_id = t.post_id`,
+        [JSON.stringify(rows.map((r) => ({ segment_id: r.segment_id, post_id: Number(r.post_id) })))],
+      );
       let got = 0;
       await inParallel(chunks(rows, POST_BATCH), PARALLEL, async (batch) => {
         if (left() < 10_000) return;
         try {
           const answers = await ask(client, claimsSystem(ind, l), batch.map((p, i) => ({ i, brand: p.brand ?? "", text: p.text ?? "" })), schema("post_claims", { claims: { type: "array", items: str(l.dims) } }), spend);
+          if (!answers.length) throw new Error("an empty answer");
           const by = new Map(answers.map((a) => [Number(a.i), (Array.isArray(a.claims) ? a.claims : []).map(String).filter((c) => l.dims.includes(c))]));
-          const upd = batch.map((p, i) => { const c = [...new Set(by.get(i) ?? [])]; return { segment_id: p.segment_id, post_id: Number(p.post_id), claims: c.length ? c : null }; });
+          const upd = batch.map((p, i) => ({ p, i })).filter(({ i }) => by.has(i)).map(({ p, i }) => { const c = [...new Set(by.get(i) ?? [])]; return { segment_id: p.segment_id, post_id: Number(p.post_id), claims: c.length ? c : null }; });
           await db.query(
-            `UPDATE live_post_labels l SET claims = t.claims, dims = $2 FROM jsonb_to_recordset($1::jsonb) AS t(segment_id integer, post_id bigint, claims text[])
+            `UPDATE live_post_labels l SET claims = t.claims, dims = $2, tries = 0 FROM jsonb_to_recordset($1::jsonb) AS t(segment_id integer, post_id bigint, claims text[])
               WHERE l.segment_id = t.segment_id AND l.post_id = t.post_id`,
             [JSON.stringify(upd), ver],
           );

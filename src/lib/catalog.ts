@@ -293,7 +293,11 @@ export async function loadPacks(db: Db, budgetMs: number, log: (m: string) => vo
         `SELECT (SELECT count(*) FROM posts_raw WHERE segment_id = ANY($1::int[]))::int AS posts, (SELECT count(*) FROM comments_raw WHERE segment_id = ANY($1::int[]))::int AS comments`,
         [ids],
       );
-      const fuller = Number(held?.comments ?? 0) > 0 || Number(held?.posts ?? 0) > pack.posts.length;
+      const marked = await db.query<{ key: string }>(`SELECT key FROM app_meta WHERE key = $1`, [`fuller:${ind.id}`]);
+      // The mark is set when an export is loaded. An industry loaded before the mark existed is known by holding
+      // both comments and more posts than the pack: a pack never brings comments, and a pack that merely shrank
+      // leaves an industry with no comments, which is rebuilt as before.
+      const fuller = marked.length > 0 || (Number(held?.comments ?? 0) > 0 && Number(held?.posts ?? 0) > pack.posts.length);
       if (fuller) {
         log(`${ind.id}: holds ${held.posts} posts and ${held.comments} comments from an import, more than the pack: kept as they are, the pack's rows are not loaded`);
       } else {

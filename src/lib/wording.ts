@@ -60,8 +60,16 @@ export function inSqlProse(sql: string, terms: Terms | null | undefined): string
   let out = "";
   let i = 0;
   while (i < sql.length) {
-    const q = sql.indexOf("'", i);
-    if (q < 0) { out += sql.slice(i); break; }
+    const q = sql.slice(i).search(/['"]/) + i;
+    if (q < i) { out += sql.slice(i); break; }
+    if (sql[q] === '"') {
+      // A quoted column name: copied as it is, to its closing quote. An apostrophe inside it opens nothing.
+      const end = sql.indexOf('"', q + 1);
+      const stop = end < 0 ? sql.length : end + 1;
+      out += sql.slice(i, stop);
+      i = stop;
+      continue;
+    }
     // The end of the literal: a quote that is not doubled.
     let j = q + 1;
     while (j < sql.length) {
