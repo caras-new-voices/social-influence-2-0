@@ -32,7 +32,7 @@
    "about": "This includes acceleration, torque, top speed, handling, braking feel, comfort on the road, and the loss of engine noise/manual driving that some people miss in EVs."
   },
   {
-   "key": "design",
+   "key": "styling",
    "label": "Design and practicality",
    "about": "Comments judge exterior styling, interior look, boot space, seats, family usability, body style, colour, and whether it feels premium or cheap; this is about layout and appeal, not reliability."
   },
@@ -83,7 +83,7 @@
    "battery": 19,
    "quality": 22,
    "driving": 25,
-   "design": 36,
+   "styling": 36,
    "tech": 11,
    "trust": 16
   },

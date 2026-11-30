@@ -1,4 +1,5 @@
 "use client";
+import { boxKey } from "@/lib/widgets";
 import Link from "next/link";
 import { useMemo } from "react";
 import { useSearchParams } from "next/navigation";
@@ -25,7 +26,7 @@ export function ExampleView({ dashboard }: { dashboard: DashboardRecord }) {
     return fromUrl.market === undefined && dashboard.period?.market ? { ...fromUrl, market: dashboard.period.market } : fromUrl;
   }, [searchParams, dashboard.period]);
   const chapters = useMemo(() => {
-    const byTitle = new Map(dashboard.widgets.map((w) => [w.title, w]));
+    const byTitle = new Map(dashboard.widgets.map((w) => [boxKey(w), w]));
     return WORKED_EXAMPLE.map((c) => ({ ...c, boxes: c.titles.map((t) => byTitle.get(t)).filter((w): w is WidgetSpec => !!w) })).filter((c) => c.boxes.length);
   }, [dashboard.widgets]);
   const win = resolveWindow(period);

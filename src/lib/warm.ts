@@ -2,7 +2,7 @@ import { listDashboards } from "./dashboards";
 import { effectiveWindow, resolveCompare, resolveWindow } from "./period";
 import { resolveScope, runInScope } from "./scope";
 import { answerWidget, requestWindow } from "./widget-data";
-import { isDataWidget } from "./widgets";
+import { isDataWidget, boxKey } from "./widgets";
 
 /** The most dashboards warmed in one pass: the most recently changed ones. */
 const MAX_DASHBOARDS = () => Number(process.env.WARM_DASHBOARDS ?? 12) || 12;
@@ -26,7 +26,7 @@ export async function warmDashboards(budgetMs: number): Promise<WarmResult> {
     const main = resolveWindow(d.period);
     const boxes = d.widgets.filter((w) => !!w.sql && isDataWidget(w.type));
     const first = (title: string) => (title.startsWith("The answer") || title === "The three outcomes" ? 0 : 1);
-    boxes.sort((a, b) => first(a.title) - first(b.title));
+    boxes.sort((a, b) => first(boxKey(a)) - first(boxKey(b)));
     const work = async (w: (typeof boxes)[number]) => {
       if (spent()) { out.finished = false; return; }
       const win = effectiveWindow(main, w.period);

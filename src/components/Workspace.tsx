@@ -7,6 +7,7 @@ import { ALL_TIME, formatWindow, periodFromParams, periodToParams, resolveCompar
 import type { UsageKind } from "@/lib/usage-shared";
 import { askAboutWidget, defaultSize, newId, nextY, type DashboardRecord, type WidgetSpec } from "@/lib/widgets";
 import { NewDataBanner } from "./NewDataBanner";
+import { ReadingNotice } from "./ReadingNotice";
 import { PeriodBar } from "./PeriodBar";
 import { PeriodProvider } from "./PeriodContext";
 import { fetchWidgetRows } from "./WidgetCard";
@@ -387,6 +388,7 @@ export function Workspace({ dashboard }: { dashboard: DashboardRecord }) {
         />
         <div className="ws__canvas">
           <NewDataBanner dashboardId={dashboard.id} />
+          <ReadingNotice />
           {dashboard.onboarding && !dashboard.onboarding.completedAt && (
             <div className="resume-banner" role="status">
               <span>Setup in progress: question {Math.min(dashboard.onboarding.currentStep, dashboard.onboarding.order.length)} of {dashboard.onboarding.order.length} answered. The elements land here when you finish.</span>

@@ -236,7 +236,7 @@ CREATE VIEW post_about AS SELECT segment_id, post_id, brand, label AS about FROM
 CREATE VIEW segments AS SELECT ${SEGMENT_COLUMNS}, CASE WHEN brand = focal_brand() THEN 'focal' ELSE 'competitor' END AS role FROM segments_raw WHERE in_scope(brand);
 CREATE OR REPLACE FUNCTION is_competitor(b text) RETURNS boolean LANGUAGE sql STABLE AS $f$ SELECT b IS DISTINCT FROM focal_brand() AND EXISTS (SELECT 1 FROM segments s WHERE s.brand = b) $f$;
 CREATE OR REPLACE FUNCTION is_self_mention(t text) RETURNS boolean LANGUAGE sql STABLE AS $f$ SELECT t ILIKE '%' || focal_brand() || '%' OR EXISTS (SELECT 1 FROM segments_raw s, jsonb_array_elements_text(coalesce(s.aliases, '[]'::jsonb)) a WHERE s.brand = focal_brand() AND t ILIKE '%' || a || '%') $f$;
-CREATE OR REPLACE FUNCTION current_industry() RETURNS text LANGUAGE sql STABLE AS $f$ SELECT industry FROM segments_raw WHERE brand = focal_brand() AND industry IS NOT NULL ORDER BY id LIMIT 1 $f$;
+CREATE OR REPLACE FUNCTION current_industry() RETURNS text LANGUAGE sql STABLE AS $f$ SELECT coalesce(nullif(current_setting('app.industry', true), ''), (SELECT industry FROM segments_raw WHERE brand = focal_brand() AND industry IS NOT NULL ORDER BY id LIMIT 1)) $f$;
 CREATE OR REPLACE FUNCTION profile_industry() RETURNS text LANGUAGE sql STABLE AS $f$ SELECT CASE WHEN EXISTS (SELECT 1 FROM industry_dimensions d WHERE d.industry = current_industry() AND d.kind = 'dimension') THEN current_industry() ELSE '*' END $f$;
 CREATE OR REPLACE FUNCTION dim_label(k text) RETURNS text LANGUAGE sql STABLE AS $f$ SELECT label FROM industry_dimensions WHERE industry = profile_industry() AND kind = 'dimension' AND key = k $f$;
 CREATE OR REPLACE FUNCTION harm_label(k text) RETURNS text LANGUAGE sql STABLE AS $f$ SELECT coalesce((SELECT label FROM industry_dimensions WHERE industry = profile_industry() AND kind = 'harm' AND key = k), 'Another harm') $f$;
@@ -247,7 +247,7 @@ CREATE VIEW comments AS ${PERIOD_FILTER("comments_all")};
 CREATE VIEW brand_comments_all AS SELECT * FROM comments_all WHERE about IS NULL OR about IN ('brand', 'category');
 CREATE VIEW brand_comments AS ${PERIOD_FILTER("brand_comments_all")};
 `;
-const VIEWS_VERSION = "scoped-12";
+const VIEWS_VERSION = "scoped-13";
 
 /** Columns added to the raw tables after their first version (run before the views are built). */
 const RAW_COLUMNS = `
@@ -300,6 +300,8 @@ ALTER TABLE live_comment_labels ADD COLUMN IF NOT EXISTS safety_issue text;
 ALTER TABLE live_comment_labels ADD COLUMN IF NOT EXISTS safety_own boolean;
 ALTER TABLE live_comment_labels ADD COLUMN IF NOT EXISTS dims text;
 ALTER TABLE live_post_labels ADD COLUMN IF NOT EXISTS dims text;
+ALTER TABLE live_comment_labels ADD COLUMN IF NOT EXISTS tries smallint NOT NULL DEFAULT 0;
+ALTER TABLE live_post_labels ADD COLUMN IF NOT EXISTS tries smallint NOT NULL DEFAULT 0;
 ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS usage jsonb;
 ALTER TABLE imports ADD COLUMN IF NOT EXISTS influencers_updated integer NOT NULL DEFAULT 0;
 ALTER TABLE imports ADD COLUMN IF NOT EXISTS segments_upserted integer NOT NULL DEFAULT 0;

@@ -1,6 +1,4 @@
 "use client";
-import { getWorkspace } from "@/lib/brands";
-import { inVoice } from "@/lib/wording";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useMemo } from "react";
@@ -24,12 +22,10 @@ export function InsightBody({ rows, spec }: { rows: Row[]; spec: WidgetSpec }) {
   const headline = (row.headline as string | undefined) ?? undefined;
   const body = (row.body as string | undefined) ?? spec.content ?? "";
   const isHtml = /<\w+[^>]*>/.test(body);
-  // A written answer composed by a query speaks of brands and products: shown in the category's own terms.
-  const terms = getWorkspace().terms;
   return (
     <div className="insight">
-      {headline && <div className="insight__headline">{inVoice(headline, terms)}</div>}
-      {isHtml ? <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(inVoice(body, terms)) }} /> : <Markdown text={inVoice(body, terms)} />}
+      {headline && <div className="insight__headline">{headline}</div>}
+      {isHtml ? <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(body) }} /> : <Markdown text={body} />}
     </div>
   );
 }

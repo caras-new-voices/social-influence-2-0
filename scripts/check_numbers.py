@@ -130,7 +130,7 @@ for w in dash["widgets"]:
     res = call("/api/widgets/data", {"sql": w["sql"], "scope": scope, **({"window": {"market": MARKET}} if MARKET else {})})
     # A box whose query fails must fail the check, not pass it with nothing to compare.
     if "rows" not in res: checks.append((False, f"box \"{w['title']}\" runs", "rows", str(res.get("error"))[:120]))
-    got[w["title"]] = res.get("rows", [])
+    got[w.get("tkey") or w["title"]] = res.get("rows", [])
 call(f"/api/dashboards/{dash['id']}", None, "DELETE")
 
 bad = [c for c in checks if not c[0]]

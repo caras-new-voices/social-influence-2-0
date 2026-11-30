@@ -6,21 +6,24 @@ import { buildTemplate, ERAN_SECTIONS, layoutSections, type TemplateId, type Tem
 import type { WidgetSpec } from "./widgets";
 import { getProfile, type Profile } from "./profiles";
 import { currentScope } from "./scope";
-import { inVoice } from "./wording";
+import { inSqlProse, inVoice } from "./wording";
 
 /**
  * Writes a template's text in the words of the dashboard's category. Template text may carry
  * {dimensions} (the things people judge the category on), {entity}, {offer}, {offers}, {commit}
  * and {committed}; they are filled from the category profile, so no template names a category.
+ * `composedSql`: the template's queries write sentences of their own, which are reworded too
+ * (inSqlProse). Only for a template checked for it: a phrase a query compares with data must not change.
  */
-function inWords(widgets: WidgetSpec[], profile: Profile): WidgetSpec[] {
+function inWords(widgets: WidgetSpec[], profile: Profile, composedSql: boolean): WidgetSpec[] {
   const words: Record<string, string> = {
     dimensions: profile.dimensions.map((d) => d.label.toLowerCase().replace(/:.*$/, "")).join(", "),
     entity: profile.terms.entity, offer: profile.terms.offer, offers: profile.terms.offers, commit: profile.terms.commit, committed: profile.terms.committed,
   };
   // The tokens first, then the general wording (brand, product, buying) in the category's terms.
   const fill = (t: string | undefined) => (t === undefined ? t : inVoice(t, profile.terms).replace(/\{(dimensions|entity|offers?|commit(?:ted)?)\}/g, (_, k: string) => words[k] ?? ""));
-  return widgets.map((w) => ({ ...w, title: fill(w.title)!, subtitle: fill(w.subtitle), rationale: fill(w.rationale), content: fill(w.content), unit: fill(w.unit) }));
+  // The box keeps the name the template gave it (tkey), which is what code looks boxes up by.
+  return widgets.map((w) => ({ ...w, tkey: w.tkey ?? w.title, title: fill(w.title)!, subtitle: fill(w.subtitle), rationale: fill(w.rationale), content: fill(w.content), unit: fill(w.unit), ...(w.sql && composedSql ? { sql: inSqlProse(w.sql, profile.terms) } : {}) }));
 }
 
 export interface BuiltTemplate {
@@ -43,7 +46,7 @@ async function passes(cond: StarterCondition, focal?: string): Promise<{ ok: boo
 export async function buildTemplateForWorkspace(id: TemplateId, opts: { focal?: string } = {}): Promise<BuiltTemplate> {
   const built = await buildRaw(id, opts);
   const industry = currentScope()?.industry;
-  return industry ? { ...built, widgets: inWords(built.widgets, getProfile(industry)) } : built;
+  return industry ? { ...built, widgets: inWords(built.widgets, getProfile(industry), id === "tom8") } : built;
 }
 
 async function buildRaw(id: TemplateId, opts: { focal?: string } = {}): Promise<BuiltTemplate> {

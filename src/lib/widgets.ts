@@ -48,6 +48,12 @@ export const WidgetSpecSchema = z.object({
    * window). Below `min` the card says so and offers all time instead of drawing a thin chart.
    */
   sample: z.object({ sql: z.string().max(2000), min: z.number().int().min(1), unit: z.string().max(60) }).optional(),
+  /**
+   * The box's name in the template it came from, before it was put in the category's words. Code
+   * that looks for a particular box (the summaries, the worked example, the template update) goes
+   * by this, never by the title, which differs from one category to the next.
+   */
+  tkey: z.string().max(160).optional(),
   layout: LayoutSchema,
 });
 export type WidgetSpec = z.infer<typeof WidgetSpecSchema>;
@@ -294,3 +300,6 @@ export const STARTER_QUESTIONS: string[] = [
   "Which questions about our product go unanswered most, and in which country?",
   "How did our paid posts perform against our earned ones last month?",
 ];
+
+/** The name a template box is known by in code: its template name when it has one, else its title. */
+export const boxKey = (w: Pick<WidgetSpec, "title" | "tkey">): string => w.tkey ?? w.title;

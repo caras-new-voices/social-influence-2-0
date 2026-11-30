@@ -286,9 +286,24 @@ export async function loadPacks(db: Db, budgetMs: number, log: (m: string) => vo
     const ids = pack.segments.map((s) => Number(s.id));
     let [h, table, offset] = (state ?? "").split(":");
     if (h !== hash) {
-      // New pack or a rebuilt one: start clean so rows from an older build cannot linger.
-      await db.query(`DELETE FROM posts_raw WHERE segment_id = ANY($1::int[])`, [ids]);
-      await db.query(`DELETE FROM influencers_raw WHERE segment_id = ANY($1::int[])`, [ids]);
+      // New pack or a rebuilt one: start clean so rows from an older build cannot linger. Unless the industry
+      // has since been loaded from a fuller export (it holds more than the pack does, or has comments): those
+      // rows are the data now. The pack is a sample of the same posts, so there is nothing in it to add.
+      const [held] = await db.query<{ posts: number; comments: number }>(
+        `SELECT (SELECT count(*) FROM posts_raw WHERE segment_id = ANY($1::int[]))::int AS posts, (SELECT count(*) FROM comments_raw WHERE segment_id = ANY($1::int[]))::int AS comments`,
+        [ids],
+      );
+      const marked = await db.query<{ key: string }>(`SELECT key FROM app_meta WHERE key = $1`, [`fuller:${ind.id}`]);
+      // The mark is set when an export is loaded. An industry loaded before the mark existed is known by holding
+      // both comments and more posts than the pack: a pack never brings comments, and a pack that merely shrank
+      // leaves an industry with no comments, which is rebuilt as before.
+      const fuller = marked.length > 0 || (Number(held?.comments ?? 0) > 0 && Number(held?.posts ?? 0) > pack.posts.length);
+      if (fuller) {
+        log(`${ind.id}: holds ${held.posts} posts and ${held.comments} comments from an import, more than the pack: kept as they are, the pack's rows are not loaded`);
+      } else {
+        await db.query(`DELETE FROM posts_raw WHERE segment_id = ANY($1::int[])`, [ids]);
+        await db.query(`DELETE FROM influencers_raw WHERE segment_id = ANY($1::int[])`, [ids]);
+      }
       const byName = new Map(ind.brands.map((b) => [b.name, b]));
       for (const s of pack.segments) {
         const b = byName.get(s.brand);
@@ -298,6 +313,10 @@ export async function loadPacks(db: Db, budgetMs: number, log: (m: string) => vo
              owner = EXCLUDED.owner, kind = EXCLUDED.kind, aliases = EXCLUDED.aliases, source_posts = EXCLUDED.source_posts, handles = EXCLUDED.handles`,
           [s.id, s.brand, ind.id, b?.description ?? null, b?.owner ?? null, b?.kind ?? null, JSON.stringify(b?.aliases ?? []), s.exported ?? null, JSON.stringify(b?.handles ?? [])],
         );
+      }
+      if (fuller) {
+        await setMeta(db, key, `${hash}:done`);
+        continue;
       }
       h = hash;
       table = "posts";

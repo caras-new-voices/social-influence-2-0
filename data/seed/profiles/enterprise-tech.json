@@ -5,8 +5,8 @@
  "drafted": "2026-11-30",
  "terms": {
   "entity": "vendor",
-  "offer": "platform",
-  "offers": "platforms",
+  "offer": "product",
+  "offers": "products",
   "commit": "adopt",
   "committed": "adopted",
   "intent": "adoption intent"

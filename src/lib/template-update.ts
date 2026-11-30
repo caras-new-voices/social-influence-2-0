@@ -1,7 +1,7 @@
 import { runInScope } from "./scope";
 import { buildTemplateForWorkspace } from "./template-build";
 import { isTemplateId, type TemplateId } from "./templates";
-import { newId, type DashboardRecord, type WidgetSpec } from "./widgets";
+import { newId, type DashboardRecord, type WidgetSpec, boxKey } from "./widgets";
 
 /**
  * What a saved dashboard is missing against the template it was made from. A dashboard keeps the
@@ -27,8 +27,8 @@ export interface TemplateUpdate {
 const key = (title: string) => title.replace(/^\d+\.\s+/, "").trim().toLowerCase();
 /** A box's definition: everything except who it is, where it sits and its own period. */
 function definition(w: WidgetSpec): string {
-  const { id: _id, layout: _layout, period: _period, title, ...rest } = w;
-  void _id; void _layout; void _period;
+  const { id: _id, layout: _layout, period: _period, tkey: _tkey, title, ...rest } = w;
+  void _id; void _layout; void _period; void _tkey;
   return canonical({ title: key(title), ...rest });
 }
 /** JSON with every object's keys in one order: the database hands stored boxes back with their keys rearranged. */
@@ -38,8 +38,8 @@ function canonical(v: unknown): string {
   return JSON.stringify(v);
 }
 const overlap = (dashboard: WidgetSpec[], template: WidgetSpec[]) => {
-  const have = new Set(dashboard.map((w) => key(w.title)));
-  return template.filter((w) => have.has(key(w.title))).length;
+  const have = new Set(dashboard.map((w) => key(boxKey(w))));
+  return template.filter((w) => have.has(key(boxKey(w)))).length;
 };
 
 /** The template a dashboard was made from: the one recorded, else the one most of its boxes come from. */
@@ -65,13 +65,14 @@ export async function templateUpdate(d: DashboardRecord & { template?: string | 
     // Working copy of where everything sits; matched boxes are taken once each.
     const place = new Map(d.widgets.map((w) => [w.id, { ...w.layout }]));
     const free = new Map<string, WidgetSpec[]>();
-    for (const w of d.widgets) free.set(key(w.title), [...(free.get(key(w.title)) ?? []), w]);
+    for (const w of d.widgets) free.set(key(boxKey(w)), [...(free.get(key(boxKey(w))) ?? []), w]);
     const added: WidgetSpec[] = [];
     const changed: TemplateUpdate["changed"] = [];
     const matched = new Set<string>();
     let anchor: { id: string; templateY: number } | null = null;
     for (const tw of template) {
-      const mine = free.get(key(tw.title))?.shift();
+      // By the template's name; a dashboard made before boxes carried one is matched by the title as it is shown.
+      const mine = free.get(key(boxKey(tw)))?.shift() ?? free.get(key(tw.title))?.shift();
       if (mine) {
         matched.add(mine.id);
         if (definition(mine) !== definition(tw)) changed.push({ id: mine.id, title: mine.title, next: { ...tw, id: mine.id, layout: mine.layout, ...(mine.period ? { period: mine.period } : {}) } });
