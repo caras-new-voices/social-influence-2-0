@@ -49,6 +49,9 @@ export function estimateTokens(text: string): number {
   return Math.max(1, Math.ceil(text.length / 4));
 }
 
+/** Kinds of use that are logged but not charged to the balance. */
+const UNCHARGED: ReadonlySet<UsageKind> = new Set<UsageKind>(["classify"]);
+
 export interface UsageInput {
   kind: UsageKind;
   dashboardId?: string | null;
@@ -79,6 +82,12 @@ export async function recordUsage(u: UsageInput): Promise<UsageLine> {
     [u.dashboardId ?? null, u.kind, (u.label ?? "").replace(/\s+/g, " ").trim().slice(0, 160) || null, u.provider, u.model, input, output, Math.round(u.cached ?? 0), total,
       u.rounds ?? 1, u.toolCalls ?? 0, Math.round(u.durationMs ?? 0), !!u.estimated, !!u.automatic, estimateCost(u.model, input, output), u.messageId ?? null],
   );
+  // Reading newly loaded data is upkeep, not something a person asked the analyst: it is logged and shown
+  // on the Usage page, but it does not come out of the balance (a large import would otherwise lock the analyst).
+  if (UNCHARGED.has(u.kind)) {
+    const [b] = await db.query<{ n: number }>(`SELECT coalesce(sum(tokens), 0) AS n FROM token_ledger`);
+    return { input, output, total, estimated: !!u.estimated, model: u.model, balance: Number(b.n) };
+  }
   const [led] = await db.query<{ balance_after: number }>(
     `INSERT INTO token_ledger (kind, tokens, usage_event_id, balance_after)
      SELECT 'usage', $1::bigint, $2, coalesce((SELECT sum(tokens) FROM token_ledger), 0) + $1::bigint RETURNING balance_after`,
@@ -96,8 +105,8 @@ export async function getBalance(dashboardId?: string | null): Promise<BalanceIn
   const db = await getDb();
   const [r] = await db.query<{ balance: number; today: number; month: number; ref: number | null }>(`
     SELECT coalesce((SELECT sum(tokens) FROM token_ledger), 0) AS balance,
-           coalesce((SELECT sum(total_tokens) FROM usage_events WHERE created_at >= (date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')), 0) AS today,
-           coalesce((SELECT sum(total_tokens) FROM usage_events WHERE created_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')), 0) AS month,
+           coalesce((SELECT sum(total_tokens) FROM usage_events WHERE kind <> 'classify' AND created_at >= (date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')), 0) AS today,
+           coalesce((SELECT sum(total_tokens) FROM usage_events WHERE kind <> 'classify' AND created_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')), 0) AS month,
            (SELECT balance_after FROM token_ledger WHERE tokens > 0 ORDER BY id DESC LIMIT 1) AS ref`);
   const balance = Number(r.balance);
   const info: BalanceInfo = {

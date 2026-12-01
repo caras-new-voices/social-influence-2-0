@@ -488,6 +488,9 @@ async function prepare() {
     `INSERT INTO token_ledger (kind, tokens, note, balance_after) SELECT 'grant', $1::bigint, 'Starting allowance', $1::bigint WHERE NOT EXISTS (SELECT 1 FROM token_ledger)`,
     [starting],
   );
+  // Reading new posts and comments was once charged to the balance. It no longer is (usage.ts): take those
+  // charges back, so an import that was read before the change does not leave the analyst locked.
+  await db.query(`DELETE FROM token_ledger WHERE kind = 'usage' AND usage_event_id IN (SELECT id FROM usage_events WHERE kind = 'classify')`);
   await loadCatalog(db);
 }
 
