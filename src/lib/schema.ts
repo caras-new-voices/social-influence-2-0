@@ -166,6 +166,10 @@ CREATE TABLE IF NOT EXISTS live_post_labels (
   model text, read_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (segment_id, post_id)
 );
+CREATE TABLE IF NOT EXISTS read_misses (
+  kind text NOT NULL, segment_id integer NOT NULL, row_id bigint NOT NULL, tries integer NOT NULL DEFAULT 1,
+  PRIMARY KEY (kind, segment_id, row_id)
+);
 CREATE TABLE IF NOT EXISTS live_comment_labels (
   segment_id integer NOT NULL, comment_id bigint NOT NULL,
   about text, attribute text, buying boolean, product text,
