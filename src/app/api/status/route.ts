@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { ensureReady } from "@/lib/schema";
 import { hasWorkspaceHeader, llmMode, llmModel } from "@/lib/claude";
-import { liveReadingEnabled, pendingReads } from "@/lib/live-classify";
+import { givenUp, liveReadingEnabled, pendingReads } from "@/lib/live-classify";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +30,8 @@ export async function GET() {
       model: llmModel(),
       workspaceHeader: hasWorkspaceHeader(),
       // New posts and comments waiting for the model's reading (run /api/cron/upkeep), and whether it can read them.
-      newRows: { reader: liveReadingEnabled(), waiting: await waitingRows(db) },
+      // givenUp: rows the model gave no answer for in three rounds; they keep the word rules' labels.
+      newRows: { reader: liveReadingEnabled(), waiting: await waitingRows(db), givenUp: await givenUp(db).catch(() => 0) },
     });
   } catch (e) {
     return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 });

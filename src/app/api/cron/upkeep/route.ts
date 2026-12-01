@@ -13,6 +13,8 @@ export const maxDuration = 300;
 const MAX_CHAIN = 40;
 /** A run that fails is tried again this many times in a row. */
 const MAX_ERRS = 3;
+/** Runs in a row that read nothing while rows wait, before the work is left for the daily job. */
+const MAX_IDLE = 3;
 /** When a run still going hands over by itself, before the host's 300 seconds cut it off. */
 const LIFELINE_MS = 255_000;
 
@@ -35,17 +37,20 @@ async function run(req: Request) {
   const left = () => budget - (Date.now() - started);
   const log = (m: string) => console.log("[upkeep]", m);
   const errs = Number(url.searchParams.get("errs") ?? 0) || 0;
+  const idle = Number(url.searchParams.get("idle") ?? 0) || 0;
   const mayChain = url.searchParams.get("chain") !== "0" && n < MAX_CHAIN;
   const auth = req.headers.get("authorization");
   let handed = false;
   /** Starts the next run, once. It does not wait for it: the next run has its own time limit. */
-  const handOver = (failed: boolean) => {
+  const handOver = (failed: boolean, idled = false) => {
     if (handed) return;
     handed = true;
     const next = new URL(url);
     next.searchParams.set("n", String(n + 1));
     if (failed) next.searchParams.set("errs", String(errs + 1));
     else next.searchParams.delete("errs");
+    if (idled) next.searchParams.set("idle", String(idle + 1));
+    else next.searchParams.delete("idle");
     return fetch(next, { method: "POST", headers: auth ? { authorization: auth } : {}, signal: AbortSignal.timeout(10_000) }).catch(() => {});
   };
   // A run that is still going this late is about to be cut off by the host, and a run that is cut off
@@ -74,10 +79,12 @@ async function run(req: Request) {
     // Reading that returns nothing while rows wait (the model is failing) must not loop.
     // "Stuck" needs the reader to have had real time: a run whose first step overran simply tries again.
     const stuck = readBudget > 40_000 && !!reading?.enabled && (waiting > 0 || !!reread?.left) && reading.posts + reading.comments + (reread?.comments ?? 0) + (reread?.posts ?? 0) === 0 && !before.pending && !applied.pending;
-    const again = more && !stuck && mayChain;
+    // One run without progress is not proof: its first step may have left the reader no time, or the model
+    // had a bad minute. It is tried again, and only MAX_IDLE such runs in a row end the work.
+    const again = more && (!stuck || idle < MAX_IDLE) && mayChain;
     if (lifeline) clearTimeout(lifeline);
     // After the response is sent, so this run ends and the next one has its own time limit.
-    if (again) after(() => handOver(false));
+    if (again) after(() => handOver(false, stuck));
     return NextResponse.json({ ok: true, run: n, ms: Date.now() - started, corrections: { pending: applied.pending }, reading, reread, warm, continues: again });
   } catch (e) {
     if (lifeline) clearTimeout(lifeline);

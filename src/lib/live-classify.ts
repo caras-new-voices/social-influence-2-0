@@ -36,6 +36,8 @@ const DAILY_LIMIT = () => Number(process.env.CLASSIFY_DAILY_LIMIT ?? 100000) || 
  * than ROUND, so a run ends inside its budget. A run that overruns is cut off by the host before it can
  * start the next one, and the reading then stops until the daily job.
  */
+/** Rounds in which the model answers for other rows but not for this one, before the row is given up on. */
+const MISS_LIMIT = 3;
 const MARGIN_MS = 30_000;
 const ROUND_MS = 50_000;
 const POST_BATCH = 20;
@@ -486,9 +488,34 @@ async function readComments(client: OpenAI, ind: Industry, l: Lists, batch: Comm
 
 const PENDING_POSTS = `FROM posts_raw p WHERE p.segment_id IN (SELECT id FROM segments_raw WHERE industry = $1) AND length(coalesce(p.text, '')) >= 3
   AND NOT EXISTS (SELECT 1 FROM post_labels_raw m WHERE m.segment_id = p.segment_id AND m.post_id = p.post_id AND m.source = 'model')
-  AND NOT EXISTS (SELECT 1 FROM live_post_labels l WHERE l.segment_id = p.segment_id AND l.post_id = p.post_id)`;
+  AND NOT EXISTS (SELECT 1 FROM live_post_labels l WHERE l.segment_id = p.segment_id AND l.post_id = p.post_id)
+  AND NOT EXISTS (SELECT 1 FROM read_misses x WHERE x.kind = 'post' AND x.segment_id = p.segment_id AND x.row_id = p.post_id AND x.tries >= ${MISS_LIMIT})`;
 const PENDING_COMMENTS = `FROM comments_raw c WHERE c.segment_id IN (SELECT id FROM segments_raw WHERE industry = $1) AND c.about IS NULL AND length(coalesce(c.text, '')) >= 2
-  AND NOT EXISTS (SELECT 1 FROM live_comment_labels l WHERE l.segment_id = c.segment_id AND l.comment_id = c.comment_id)`;
+  AND NOT EXISTS (SELECT 1 FROM live_comment_labels l WHERE l.segment_id = c.segment_id AND l.comment_id = c.comment_id)
+  AND NOT EXISTS (SELECT 1 FROM read_misses x WHERE x.kind = 'comment' AND x.segment_id = c.segment_id AND x.row_id = c.comment_id AND x.tries >= ${MISS_LIMIT})`;
+
+/**
+ * Rows the model was asked about and gave no answer for, in a round where it answered for others. After
+ * MISS_LIMIT such rounds a row is given up on: it keeps the word rules' labels and no longer counts as waiting.
+ * Without this one unreadable post held back every comment of its industry, and its dashboards were never warmed.
+ */
+async function noteMisses(db: Db, kind: "post" | "comment", asked: { segment_id: number; id: number | string }[]) {
+  if (!asked.length) return;
+  const table = kind === "post" ? "live_post_labels" : "live_comment_labels";
+  const col = kind === "post" ? "post_id" : "comment_id";
+  await db.query(
+    `INSERT INTO read_misses (kind, segment_id, row_id)
+     SELECT $2, t.segment_id, t.id FROM jsonb_to_recordset($1::jsonb) AS t(segment_id integer, id bigint)
+      WHERE NOT EXISTS (SELECT 1 FROM ${table} l WHERE l.segment_id = t.segment_id AND l.${col} = t.id)
+     ON CONFLICT (kind, segment_id, row_id) DO UPDATE SET tries = read_misses.tries + 1`,
+    [JSON.stringify(asked), kind],
+  );
+}
+/** Rows given up on after MISS_LIMIT rounds without an answer, for the status page. */
+export async function givenUp(db: Db): Promise<number> {
+  const [r] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM read_misses WHERE tries >= ${MISS_LIMIT}`);
+  return Number(r?.n ?? 0);
+}
 
 export interface PendingReads { industry: string; posts: number; comments: number }
 /** New posts and comments waiting to be read, per industry whose labels are otherwise settled. */
@@ -571,6 +598,19 @@ export async function readNewRows(db: Db, budgetMs: number, log: (m: string) => 
     if (l.profile.broken) { note = `The profile of ${ind.name} cannot be used; its new rows wait until it is fixed.`; continue; }
     const spend: Spend = { input: 0, output: 0, cached: 0, calls: 0, started: Date.now() };
     let wrote = false;
+    // Recorded after every round, not once at the end: a run that is cut off must not lose what it spent.
+    const flush = async () => {
+      if (spend.calls) {
+        await recordUsage({ kind: "classify", label: `Reading new posts and comments: ${ind.name}`, provider: "openai", model, input: spend.input, output: spend.output, cached: spend.cached, rounds: spend.calls, durationMs: Date.now() - spend.started, automatic: true })
+          .catch((e: Error) => log(`usage not recorded: ${e.message}`));
+      }
+      if (spend.first?.calls) {
+        await recordUsage({ kind: "classify", label: `Reading new posts and comments, first look: ${ind.name}`, provider: "openai", model: FIRST_MODEL(), input: spend.first.input, output: spend.first.output, rounds: spend.first.calls, automatic: true })
+          .catch((e: Error) => log(`usage not recorded: ${e.message}`));
+      }
+      spend.input = 0; spend.output = 0; spend.cached = 0; spend.calls = 0; spend.started = Date.now();
+      if (spend.first) spend.first = { input: 0, output: 0, calls: 0 };
+    };
     // Posts, a few hundred at a time so progress is kept if the run is cut short.
     while (left() > ROUND_MS && allowance > 0) {
       const rows = await db.query<PostRow>(`SELECT p.segment_id, p.post_id, p.brand, p.platform, left(p.text, 600) AS text ${PENDING_POSTS} ORDER BY p.segment_id, p.post_id LIMIT $2`, [ind.id, Math.min(POST_BATCH * PARALLEL * 2, allowance)]);
@@ -588,7 +628,9 @@ export async function readNewRows(db: Db, budgetMs: number, log: (m: string) => 
         }
       });
       done.posts += got; allowance -= got; wrote ||= got > 0;
+      await flush();
       if (!got) break;   // nothing came back: do not spin on the same rows
+      if (left() > 5_000) await noteMisses(db, "post", rows.map((r) => ({ segment_id: r.segment_id, id: r.post_id })));
     }
     const [postsLeft] = await db.query<{ n: number }>(`SELECT count(*)::int AS n ${PENDING_POSTS}`, [ind.id]);
     // Comments only once the industry's posts are read.
@@ -609,15 +651,10 @@ export async function readNewRows(db: Db, budgetMs: number, log: (m: string) => 
         },
       });
       done.comments += got; allowance -= got; wrote ||= got > 0;
+      await flush();
       if (!got) break;
-    }
-    if (spend.calls) {
-      await recordUsage({ kind: "classify", label: `Reading new posts and comments: ${ind.name}`, provider: "openai", model, input: spend.input, output: spend.output, cached: spend.cached, rounds: spend.calls, durationMs: Date.now() - spend.started, automatic: true })
-        .catch((e: Error) => log(`usage not recorded: ${e.message}`));
-    }
-    if (spend.first?.calls) {
-      await recordUsage({ kind: "classify", label: `Reading new posts and comments, first look: ${ind.name}`, provider: "openai", model: FIRST_MODEL(), input: spend.first.input, output: spend.first.output, rounds: spend.first.calls, automatic: true })
-        .catch((e: Error) => log(`usage not recorded: ${e.message}`));
+      // Only when the round ran to its end: rows not reached because time ran out were not asked about.
+      if (left() > MARGIN_MS) await noteMisses(db, "comment", rows.map((r) => ({ segment_id: r.segment_id, id: r.comment_id })));
     }
     // The corrections (paid, about, comment columns) pick the new readings up on the next classifyPosts run.
     if (wrote) await markFlagsStale(db, ind.id);
