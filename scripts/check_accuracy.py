@@ -42,10 +42,18 @@ def app(path, body=None):
     req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None, headers={"Content-Type": "application/json"})
     return json.loads(urllib.request.urlopen(req, timeout=600).read().decode())
 
-def rows(sql, scope):
+def rows(sql, scope, once=True):
+    """Rows of a query. A post about several brands is filed once per brand, and its comments with it: the same
+    text then comes back several times, and one disagreement would count as several. Each text is judged once."""
     r = app("/api/widgets/data", {"sql": " ".join(sql.split()), "scope": scope})
     if r.get("error"): raise RuntimeError(r["error"])
-    return r["rows"]
+    if not once: return r["rows"]
+    seen, out = set(), []
+    for row in r["rows"]:
+        key = (row.get("text"), row.get("caption"))
+        if row.get("text") is not None and key in seen: continue
+        seen.add(key); out.append(row)
+    return out
 
 def judge(system, items, props, batch=20):
     """Asks the judge about `items` (dicts with i); returns {i: answer dict}."""
@@ -79,6 +87,10 @@ cut = lambda t, n=500: (t or "") if len(t or "") <= n else (t[: n - 180] + " [..
 short = lambda t, n=140: " ".join((t or "").split())[:n]
 
 catalog = app("/api/catalog")["industries"]
+def profile(industry):
+    path = os.path.join(ROOT, "data", "seed", "profiles", industry + ".json")
+    if not os.path.exists(path): path = os.path.join(ROOT, "data", "seed", "profiles", "hair-removal.json")
+    return json.load(open(path, encoding="utf-8"))
 PAID_SYSTEM = """You check social media captions for disclosure. For each post answer d:
 - "paid": the caption discloses an advert or a paid partnership (#ad, ad as a label, sponsored, paid partnership, Anzeige, Werbung, Publi, publicidad, #pub, #adv, reklame, annons, brand ambassador or partner, or the creator's own discount code or affiliate link).
 - "gifted": no payment disclosed, but the product was given for free (#gifted, PR sample, #complimentary, testing panel, kindly sent), or the post is a giveaway or competition of the brand's product.
@@ -111,21 +123,24 @@ for ind in catalog:
         ans = judge(PAID_SYSTEM, [{"i": i, "text": cut(p["text"], 700)} for i, p in enumerate(flagged)], {"d": {"type": "string", "enum": ["paid", "gifted", "none"]}})
         record("paid-flagged", ind["id"], [(ans[i]["d"] == "paid", f"we say paid, judge says {ans[i]['d']}: {short(p['text'])}") for i, p in enumerate(flagged) if i in ans])
 
-    aff = rows(f"SELECT left(text, 900) AS text FROM posts_all WHERE is_affiliate ORDER BY md5(post_id::text || 'g') LIMIT {min(N, 80)}", scope)
+    aff = rows(f"SELECT left(text, 6000) AS text FROM posts_all WHERE is_affiliate ORDER BY md5(post_id::text || 'g') LIMIT {min(N, 80)}", scope)
     if len(aff) >= 10:
         ans = judge("These captions are from social media posts. For each answer shop: \"yes\" if the caption shows the creator is selling or linking the product through a platform shop or an affiliate or commission programme (TikTok Shop tags or wording, affiliate link, commission, LTK, Amazon storefront or associate); \"no\" if nothing in the caption shows that.",
-                    [{"i": i, "text": cut(p["text"], 700)} for i, p in enumerate(aff)], {"shop": {"type": "string", "enum": ["yes", "no"]}})
+                    [{"i": i, "text": p["text"]} for i, p in enumerate(aff)], {"shop": {"type": "string", "enum": ["yes", "no"]}}, batch=8)   # whole captions: a shop link sits deep in a long description
         record("affiliate", ind["id"], [(ans[i]["shop"] == "yes", f"we say affiliate or shop, judge says no: {short(p['text'])}") for i, p in enumerate(aff) if i in ans])
 
     # about-post: posts the dashboards keep.
     kept = rows(f"SELECT brand, coalesce(about, 'not judged') AS label, left(text, 600) AS text FROM posts_all WHERE length(coalesce(text, '')) >= 12 ORDER BY md5(post_id::text || 'c') LIMIT {N}", scope)
     ans = judge(f"These posts are filed under a tracked brand in a market research dashboard about {ind['name']}. For each, answer about: \"yes\" if the post is about that brand, its products, or mentions or tags it as one of the things in the post; \"no\" if the post has nothing to do with the brand (the name means something else here, or the post is unrelated).",
-                [{"i": i, "filed_under": p["brand"], "text": cut(p["text"], 500)} for i, p in enumerate(kept)], {"about": {"type": "string", "enum": ["yes", "no"]}})
+                [{"i": i, "filed_under": p["brand"], "text": p["text"]} for i, p in enumerate(kept)], {"about": {"type": "string", "enum": ["yes", "no"]}})
     record("about-post", ind["id"], [(ans[i]["about"] == "yes", f"kept under {p['brand']} (our label: {p['label']}), judge says not about it: {short(p['text'])}") for i, p in enumerate(kept) if i in ans])
 
     if not rows("SELECT 1 AS x FROM comments_all LIMIT 1", scope): continue
 
-    # about-comment and attribute.
+    # about-comment and attribute. The attribute is judged in the category's own dimensions (its profile),
+    # as the reader sorts it: held against the six of hair removal, a comment on a whiskey's taste can only be wrong.
+    dims = profile(ind["id"])["dimensions"]
+    dim_lines = "\n".join(f'- {d["key"]}: {d["about"]}' for d in dims)
     COMMENT_SYSTEM = f"""These are audience comments on social media posts in a market research dashboard about {ind['name']}. Each comes with the brand its post is filed under and the post's caption.
 For each comment answer about:
 - "brand": about the tracked brand, its product, advert, price, where to buy it, a code for it, the commenter's experience with it, or a rival product in the same category.
@@ -133,8 +148,9 @@ For each comment answer about:
 - "creator": about the creator or the video (looks, outfit, other content, items that are not the tracked product).
 - "other": anything else with content.
 - "noise": no content (emojis only, tags of friends, giveaway entries, spam).
-And attribute, for brand or category comments, the one product attribute it speaks to: price, efficacy (how well it works), ease (of use), durability, safety (irritation, cuts, ingredients as a health worry), service (availability, delivery, where to buy, codes), or none."""
-    props = {"about": {"type": "string", "enum": ["brand", "category", "creator", "other", "noise"]}, "attribute": {"type": "string", "enum": ["none", "price", "efficacy", "ease", "durability", "safety", "service"]}}
+And attribute, for brand or category comments, the one thing people judge in this category that the comment speaks to, or none. The choices are this category's own:
+{dim_lines}"""
+    props = {"about": {"type": "string", "enum": ["brand", "category", "creator", "other", "noise"]}, "attribute": {"type": "string", "enum": ["none", *[d["key"] for d in dims]]}}
     cs = rows(f"SELECT c.brand, c.about, c.attribute, left(c.text, 300) AS text, left(p.text, 350) AS caption FROM comments_all c LEFT JOIN posts_all p ON p.segment_id = c.segment_id AND p.post_id = c.post_id WHERE c.about IS NOT NULL AND c.text ~ '[[:alnum:]]' ORDER BY md5(c.comment_id::text || 'd') LIMIT {N * 2}", scope)
     ans = judge(COMMENT_SYSTEM, [{"i": i, "filed_under": c["brand"], "caption": c["caption"], "comment": c["text"]} for i, c in enumerate(cs)], props)
     ours_in = lambda a: a in ("brand", "category")
@@ -150,7 +166,7 @@ And attribute, for brand or category comments, the one product attribute it spea
     record("intent", ind["id"], [(ans[i]["buying"] == "yes", f"counted as a buying signal, judge says no: {short(c['text'])}") for i, c in enumerate(it) if i in ans])
 
     # Per brand as "us": the two lists Tom called out.
-    for b in brands:
+    for b in ([] if "--no-brands" in sys.argv else brands):
         sc = {"industry": ind["id"], "focal": b, "competitors": [x for x in brands if x != b]}
         qs = rows("SELECT left(coalesce(c.faq_phrase, c.text), 300) AS text, left(p.text, 350) AS caption FROM brand_comments_all c LEFT JOIN posts_all p ON p.segment_id = c.segment_id AND p.post_id = c.post_id WHERE c.brand = focal_brand() AND c.faq_topic IS NOT NULL AND coalesce(c.reply_count, 0) = 0 ORDER BY c.likes DESC NULLS LAST LIMIT 40", sc)
         if len(qs) >= 10:
@@ -158,7 +174,7 @@ And attribute, for brand or category comments, the one product attribute it spea
                         [{"i": i, "caption": q["caption"], "question": q["text"]} for i, q in enumerate(qs)], {"about": {"type": "string", "enum": ["yes", "no"]}})
             record("questions", b, [(ans[i]["about"] == "yes", f"listed as a brand question, judge says no: {short(q['text'])}") for i, q in enumerate(qs) if i in ans])
         ec = rows("""WITH e AS (SELECT username, sum(engagement) AS eng FROM posts_all WHERE brand = focal_brand() AND username IS NOT NULL AND NOT is_owned GROUP BY 1 HAVING NOT bool_or(is_paid) AND NOT bool_or(is_gifted) ORDER BY 2 DESC NULLS LAST LIMIT 20)
-                     SELECT p.username, left(p.text, 900) AS text FROM posts_all p JOIN e USING (username) WHERE p.brand = focal_brand() ORDER BY e.eng DESC, p.engagement DESC NULLS LAST LIMIT 60""", sc)
+                     SELECT p.username, left(p.text, 900) AS text FROM posts_all p JOIN e USING (username) WHERE p.brand = focal_brand() ORDER BY e.eng DESC, p.engagement DESC NULLS LAST LIMIT 60""", sc, once=False)
         if ec:
             ans = judge(PAID_SYSTEM, [{"i": i, "text": cut(p["text"], 700)} for i, p in enumerate(ec)], {"d": {"type": "string", "enum": ["paid", "gifted", "none"]}})
             by = {}
@@ -172,7 +188,7 @@ for check, where, right, total, bad in results:
     c = checks.setdefault(check, [0, 0]); c[0] += right; c[1] += total
 WHAT = {"paid": "Paid, gifted or neither, on a random sample of posts", "paid-flagged": "Posts shown as paid from the caption: is a paid disclosure there?", "about-post": "Posts kept in the dashboards: about the brand they are filed under?",
         "affiliate": "Posts shown as affiliate or shop: does the caption show it?",
-        "about-comment": "Comments: about the brand or category, or not?", "attribute": "Brand comments: the right one of the six attributes?", "intent": "Comments counted as buying signals: are they?",
+        "about-comment": "Comments: about the brand or category, or not?", "attribute": "Brand comments: the right one of the category's dimensions?", "intent": "Comments counted as buying signals: are they?",
         "questions": "\"Questions about the brand that nobody answered\": about the brand?", "earned": "\"Earned creators, never paid\": no disclosure in their captions?"}
 lines = ["# Accuracy report", "", f"Written by `npm run check:accuracy` on {time.strftime('%d %B %Y')}. Judge: {MODEL}, blind to our answer. Pass mark: {PASS:.0f}%.",
          "This is agreement with a stronger model, not a human check. The rows listed under each check are the ones to read by hand.", "", "## Summary", ""]
@@ -202,7 +218,7 @@ for check, (right, total) in checks.items():
     scope = "All industries" if len(wheres) > 1 else next((i["name"] for i in catalog if i["id"] == wheres[0]), wheres[0])
     acc.append({"key": check, "what": WHAT[check], "agreement": round(1000 * right / total) / 10 if total else 0, "sample": f"{total:,} {unit.get(check, 'comments')}", "scope": scope, "measured": time.strftime("%d %B %Y").lstrip("0")})
 SEED_DIR = os.path.join(ROOT, "data", "seed")
-path = os.path.join(SEED_DIR, "accuracy.json")
+path = arg("--accuracy", os.path.join(SEED_DIR, "accuracy.json"))   # --accuracy elsewhere: a trial run that leaves the Method page's figures alone
 doc = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {"pass": PASS, "lines": []}
 by = {l["key"]: l for l in doc["lines"]}
 for l in acc:

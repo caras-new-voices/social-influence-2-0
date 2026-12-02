@@ -58,7 +58,9 @@ export const THRESHOLDS: Array<[string, string]> = [
 ];
 
 export const LIMITS: string[] = [
-  "Only hair removal has audience comments. The other industries show the measures that need posts only.",
+  "Audience comments are loaded for hair removal and spirits. The other industries show the measures that need posts only.",
+  "A post about several tracked brands is filed under each of them, and its comments with it. Where creators compare brands in one post, the brands' comment rates overlap: in spirits about one brand comment in seven is counted for more than one brand. A box that quotes comments about us leaves out those that name only a rival.",
+  "A creator the brand hosted or invited (a launch, a dinner, a trip) counts as gifted only for posts read after 2 December 2026. In earlier readings such a post can still look earned.",
   "Captions are cut at 600 characters in the supplied data and there are no transcripts, so themes, hooks and claims are read from the caption alone.",
   "A partnership the creator does not disclose looks earned.",
   "The supplier's paid flag is not explained. Posts flagged with nothing in the caption are shown as \"Paid: platform label only\".",
