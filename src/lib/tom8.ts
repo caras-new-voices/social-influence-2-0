@@ -698,7 +698,7 @@ SELECT format, CASE WHEN n_us >= 5 THEN ${r2("us")} END AS us, ${r2("competitors
       {
         type: "bar", w: 6, h: 6,
         title: "Hooks that win: engagement vs norm",
-        subtitle: "By how the post is told (tutorial, review, routine and so on, read from the caption), us against the tracked competitors (hooks with 5+ posts). 1.0 is the norm.",
+        subtitle: "By how the post is told (tutorial, review, comparison and so on, read from the caption), us against the tracked competitors (hooks with 5+ posts). 1.0 is the norm.",
         when: N_HOOKS,
         sql: `WITH ${SCORED("posts")},
 h AS (SELECT sp.*, ph.hook FROM sp JOIN post_hooks ph ON ph.segment_id = sp.segment_id AND ph.post_id = sp.post_id),
@@ -978,7 +978,7 @@ FROM g, t WHERE g.creators >= 5 ORDER BY 100 * g.comments / NULLIF(t.comments, 0
       {
         type: "table", w: 7, h: 5,
         title: "Audiences with more demand than creators",
-        subtitle: "Creator countries across the tracked brands, ranked by comments per post, an average (countries with 10+ posts). This is the creator's country; the box above has the audience's age and gender.",
+        subtitle: "Creator countries across the tracked brands, ranked by comments per post, an average (countries with 10+ posts). This is the creator's country, not the audience's.",
         sql: `WITH ${SCORED("posts")},
 c AS (
   SELECT country, count(*)::int AS posts, count(DISTINCT influencer_id)::int AS creators, sum(coalesce(comments, 0)) AS comments,
@@ -992,7 +992,7 @@ FROM c WHERE c.posts >= 10 ORDER BY c.comments::float / c.posts DESC LIMIT 10`,
       {
         type: "table", w: 5, h: 5,
         title: "Hooks we under-use",
-        subtitle: "Share of posts told each way (tutorial, review, routine and so on): ours, the tracked competitors', and the gap in percentage points. Most under-used first. A post can use more than one hook.",
+        subtitle: "Share of posts told each way (tutorial, review, comparison and so on): ours, the tracked competitors', and the gap in percentage points. Most under-used first. A post can use more than one hook.",
         when: N_HOOKS,
         sql: `WITH n AS MATERIALIZED (SELECT count(*) FILTER (WHERE brand = focal_brand())::float AS us, count(*) FILTER (WHERE brand <> focal_brand())::float AS them FROM posts),
 h AS (
@@ -1196,7 +1196,7 @@ FROM r GROUP BY brand, product ORDER BY (brand = focal_brand()) DESC, max(total)
       {
         type: "table", w: 12, h: 6,
         title: "Who switches to whom",
-        subtitle: "Brand comments across the tracked brands in which the commenter says they moved from one brand or method to another, or says one is better, as flows from and to (3+ comments). Flows to us first. Counts of comments: statements, not sales. Anything that is not a tracked brand is named as the commenter wrote it.",
+        subtitle: "Brand comments across the tracked brands in which the commenter says they moved from one brand or alternative to another, or says one is better, as flows from and to (3+ comments). Flows to us first. Counts of comments: statements, not sales. Anything that is not a tracked brand is named as the commenter wrote it.",
         when: N_SWITCHES,
         sql: `SELECT switch_from AS "from", switch_to AS "to", count(*) FILTER (WHERE switch_kind = 'switched')::int AS "say they switched", count(*) FILTER (WHERE switch_kind = 'prefers')::int AS "say it is better",
        count(*)::int AS comments, (array_agg(left(text, 140) ORDER BY likes DESC NULLS LAST, comment_id))[1] AS "in their words"
@@ -1207,13 +1207,13 @@ GROUP BY 1, 2 HAVING count(*) >= 3 ORDER BY (switch_to = focal_brand()) DESC, (s
       {
         type: "table", w: 6, h: 6,
         title: "Who people compare us with",
-        subtitle: "Other brands and methods named in our brand comments (as written by commenters), and who the commenter favoured. Counts of comments.",
+        subtitle: "Other brands and alternatives named in our brand comments (as commenters most often write them), and who the commenter favoured. Counts of comments.",
         when: N_RIVAL_MENTIONS,
-        sql: `SELECT initcap(lower(trim(competitor_name))) AS brand, count(*)::int AS mentions,
+        sql: `SELECT mode() WITHIN GROUP (ORDER BY trim(competitor_name)) AS brand, count(*)::int AS mentions,
        count(*) FILTER (WHERE competitor_favored = 'focal_brand')::int AS "favour us", count(*) FILTER (WHERE competitor_favored = 'competitor')::int AS "favour them",
        count(*) FILTER (WHERE competitor_mention_type = 'preference')::int AS preferences, count(*) FILTER (WHERE competitor_mention_type = 'comparison')::int AS comparisons
 FROM brand_comments WHERE brand = focal_brand() AND competitor_name IS NOT NULL AND ${NOT_SELF("competitor_name")}
-GROUP BY 1 HAVING count(*) >= 2 ORDER BY 2 DESC LIMIT 12`,
+GROUP BY lower(trim(competitor_name)) HAVING count(*) >= 2 ORDER BY 2 DESC LIMIT 12`,
         sample: OUR_BC,
         rationale: "Who we are really compared with, in the audience's words, and who wins the comparison.",
       },
@@ -1234,11 +1234,13 @@ FROM k JOIN top USING (blocker) GROUP BY k.blocker, top.example ORDER BY 2 DESC`
       {
         type: "table", w: 12, h: 6,
         title: "What the copy should say",
-        subtitle: "The most-liked positive comments about our product, three per attribute, in their own words",
+        subtitle: "The most-liked positive comments about our product, three per attribute, in their own words. A comment that names a tracked rival and not us is left out: under a post that compares brands, the praise is often for the other one.",
         sql: `WITH c AS (
   SELECT ${ATTR()} AS attribute, left(text, 220) AS said, coalesce(likes, 0)::int AS likes, username,
          row_number() OVER (PARTITION BY attribute ORDER BY likes DESC NULLS LAST) AS rk
   FROM brand_comments WHERE brand = focal_brand() AND about = 'brand' AND attribute IS NOT NULL AND ${POSITIVE} AND length(text) >= 25
+    AND (position(lower(focal_brand()) in lower(text)) > 0
+         OR NOT EXISTS (SELECT 1 FROM segments r WHERE r.role = 'competitor' AND position(lower(r.brand) in lower(brand_comments.text)) > 0))
 )
 SELECT attribute, said AS "in their words", likes, username AS "said by" FROM c WHERE rk <= 3 ORDER BY attribute, likes DESC`,
         sample: OUR_BC,
