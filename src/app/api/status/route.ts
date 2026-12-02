@@ -15,10 +15,16 @@ async function waitingRows(db: Awaited<ReturnType<typeof getDb>>) {
   return rows;
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     await ensureReady();
     const db = await getDb();
+    // ?runs=1: the latest runs of the upkeep job, newest first. A run with no end was cut off by the host;
+    // "handed" says how starting the next run went.
+    if (new URL(req.url).searchParams.get("runs")) {
+      const runs = await db.query(`SELECT chain, n, started_at, ended_at, ms, outcome, handed, detail, query FROM upkeep_runs ORDER BY id DESC LIMIT 80`);
+      return NextResponse.json({ ok: true, runs });
+    }
     const [p] = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM posts_raw");
     const [c] = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM comments_raw");
     return NextResponse.json({

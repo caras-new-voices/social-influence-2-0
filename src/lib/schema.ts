@@ -166,6 +166,11 @@ CREATE TABLE IF NOT EXISTS live_post_labels (
   model text, read_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (segment_id, post_id)
 );
+CREATE TABLE IF NOT EXISTS upkeep_runs (
+  id bigserial PRIMARY KEY, chain text NOT NULL, n integer NOT NULL, query text,
+  started_at timestamptz NOT NULL DEFAULT now(), ended_at timestamptz, ms integer,
+  outcome text, detail jsonb, handed text
+);
 CREATE TABLE IF NOT EXISTS read_misses (
   kind text NOT NULL, segment_id integer NOT NULL, row_id bigint NOT NULL, tries integer NOT NULL DEFAULT 1,
   PRIMARY KEY (kind, segment_id, row_id)

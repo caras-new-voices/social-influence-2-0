@@ -26,6 +26,7 @@ const LIFELINE_MS = 255_000;
  *  3. works out the saved dashboards' boxes, so the first visitor does not wait.
  * Each step has a time budget. While work remains the run calls itself again, up to MAX_CHAIN times.
  * ?warm=0 skips step 3, ?read=0 skips step 1, ?chain=0 stops it calling itself.
+ * Every run is logged in upkeep_runs; GET /api/status?runs=1 lists the latest.
  */
 async function run(req: Request) {
   if (!isAuthorized(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -40,6 +41,15 @@ async function run(req: Request) {
   const idle = Number(url.searchParams.get("idle") ?? 0) || 0;
   const mayChain = url.searchParams.get("chain") !== "0" && n < MAX_CHAIN;
   const auth = req.headers.get("authorization");
+  // The run log: one line per run, written when it starts and again when it ends, with how the hand-over
+  // went. A run the host cut off shows as started and never ended; a hand-over the host refused shows its
+  // status. Without it a chain that stops leaves no trace anyone can read (GET /api/status?runs=1).
+  const chain = url.searchParams.get("c") || Math.random().toString(36).slice(2, 10);
+  let runId: number | null = null;
+  const note = async (sql: string, params: unknown[]) => {
+    if (runId == null) return;
+    try { await (await getDb()).query(sql, [...params, runId]); } catch { /* the log must never break a run */ }
+  };
   let handed = false;
   /** Starts the next run, once. It does not wait for it: the next run has its own time limit. */
   const handOver = (failed: boolean, idled = false) => {
@@ -47,11 +57,16 @@ async function run(req: Request) {
     handed = true;
     const next = new URL(url);
     next.searchParams.set("n", String(n + 1));
+    next.searchParams.set("c", chain);
     if (failed) next.searchParams.set("errs", String(errs + 1));
     else next.searchParams.delete("errs");
     if (idled) next.searchParams.set("idle", String(idle + 1));
     else next.searchParams.delete("idle");
-    return fetch(next, { method: "POST", headers: auth ? { authorization: auth } : {}, signal: AbortSignal.timeout(10_000) }).catch(() => {});
+    // The next run answers only when it ends, so giving up waiting after ten seconds is the normal case
+    // ("started"). An answer inside ten seconds is a refusal or a run with nothing to do: its status is kept.
+    return fetch(next, { method: "POST", headers: auth ? { authorization: auth } : {}, signal: AbortSignal.timeout(10_000) })
+      .then((r) => `answered ${r.status}`, (e: Error) => (e.name === "TimeoutError" || e.name === "AbortError" ? "started" : `failed: ${e.message.slice(0, 120)}`))
+      .then((how) => note(`UPDATE upkeep_runs SET handed = $1 WHERE id = $2`, [how]));
   };
   // A run that is still going this late is about to be cut off by the host, and a run that is cut off
   // starts nothing: hand over now, so the work does not wait for the daily job.
@@ -59,6 +74,24 @@ async function run(req: Request) {
   try {
     await ensureReady();
     const db = await getDb();
+    try {
+      await db.query(`DELETE FROM upkeep_runs WHERE started_at < now() - interval '30 days'`);
+      const [row] = await db.query<{ id: number }>(`INSERT INTO upkeep_runs (chain, n, query) VALUES ($1, $2, $3) RETURNING id`, [chain, n, url.search.slice(0, 300)]);
+      runId = Number(row.id);
+    } catch { /* the log must never break a run */ }
+    const end = (outcome: string, detail: unknown) => note(`UPDATE upkeep_runs SET ended_at = now(), ms = $1, outcome = $2, detail = $3::jsonb WHERE id = $4`, [Date.now() - started, outcome, JSON.stringify(detail ?? null)]);
+    // A rehearsal: runs that do no work, hold for a while and hand over, to prove on the host that a chain
+    // of runs reaches its end. ?rehearse=12&hold=150 is twelve runs of 150 seconds. It reads and changes nothing.
+    const rehearse = Math.min(MAX_CHAIN, Number(url.searchParams.get("rehearse") ?? 0) || 0);
+    if (rehearse > 0) {
+      const hold = Math.min(240, Math.max(1, Number(url.searchParams.get("hold") ?? 0) || 150));
+      await new Promise((r) => setTimeout(r, hold * 1000));
+      const again = mayChain && n + 1 < rehearse;
+      if (lifeline) clearTimeout(lifeline);
+      await end(again ? "continues" : "done", { rehearsal: true, hold });
+      if (again) after(() => handOver(false));
+      return NextResponse.json({ ok: true, run: n, chain, rehearsal: true, ms: Date.now() - started, continues: again });
+    }
     const before = await classifyPosts(db, Math.min(40_000, left()), log);
     // New rows first, then readings made under an earlier version of a category's profile. Both leave their
     // industry waiting for its corrections, which the second classifyPosts applies: neither may run between
@@ -83,14 +116,17 @@ async function run(req: Request) {
     // had a bad minute. It is tried again, and only MAX_IDLE such runs in a row end the work.
     const again = more && (!stuck || idle < MAX_IDLE) && mayChain;
     if (lifeline) clearTimeout(lifeline);
+    await end(again ? (stuck ? "quiet, trying again" : "continues") : stuck ? "stopped: nothing read while rows wait" : reading?.note?.startsWith("The limit") ? "stopped: daily limit" : more ? "stopped: chain limit" : "done",
+      { posts: reading?.posts ?? 0, comments: reading?.comments ?? 0, failed: reading?.failed ?? 0, reread: (reread?.comments ?? 0) + (reread?.posts ?? 0), waiting: Math.max(0, waiting), corrections: applied.pending, warmed: warm?.worked ?? null, readBudget });
     // After the response is sent, so this run ends and the next one has its own time limit.
     if (again) after(() => handOver(false, stuck));
-    return NextResponse.json({ ok: true, run: n, ms: Date.now() - started, corrections: { pending: applied.pending }, reading, reread, warm, continues: again });
+    return NextResponse.json({ ok: true, run: n, chain, ms: Date.now() - started, corrections: { pending: applied.pending }, reading, reread, warm, continues: again });
   } catch (e) {
     if (lifeline) clearTimeout(lifeline);
     log(`failed: ${(e as Error).message}`);
     // One failure (a dropped database connection, say) must not end the work: try again, a few times.
     const again = mayChain && errs < MAX_ERRS;
+    await note(`UPDATE upkeep_runs SET ended_at = now(), ms = $1, outcome = $2, detail = $3::jsonb WHERE id = $4`, [Date.now() - started, again ? "failed, trying again" : "stopped: failed", JSON.stringify({ error: (e as Error).message.slice(0, 300) })]);
     if (again) after(() => handOver(true));
     return NextResponse.json({ ok: false, error: (e as Error).message, continues: again }, { status: 500 });
   }
