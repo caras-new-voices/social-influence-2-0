@@ -96,7 +96,9 @@ async function run(req: Request) {
     // New rows first, then readings made under an earlier version of a category's profile. Both leave their
     // industry waiting for its corrections, which the second classifyPosts applies: neither may run between
     // the other and that, or the industry does not count as settled and its remaining rows are not seen.
-    const readBudget = Math.max(0, left() - 90_000);
+    // The reader gets all but a minute of what is left. With 90 seconds held back a run had time for one round
+    // of reading and spent as long again on its other steps; with 60 it fits two.
+    const readBudget = Math.max(0, left() - 60_000);
     const reading = url.searchParams.get("read") === "0" ? null : await readNewRows(db, readBudget, log);
     const reread = url.searchParams.get("read") === "0" ? null : await rereadDimensions(db, Math.max(0, left() - 35_000), log);
     const applied = await classifyPosts(db, Math.max(5_000, Math.min(40_000, left())), log);
