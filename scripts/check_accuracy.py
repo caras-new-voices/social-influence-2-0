@@ -42,10 +42,18 @@ def app(path, body=None):
     req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None, headers={"Content-Type": "application/json"})
     return json.loads(urllib.request.urlopen(req, timeout=600).read().decode())
 
-def rows(sql, scope):
+def rows(sql, scope, once=True):
+    """Rows of a query. A post about several brands is filed once per brand, and its comments with it: the same
+    text then comes back several times, and one disagreement would count as several. Each text is judged once."""
     r = app("/api/widgets/data", {"sql": " ".join(sql.split()), "scope": scope})
     if r.get("error"): raise RuntimeError(r["error"])
-    return r["rows"]
+    if not once: return r["rows"]
+    seen, out = set(), []
+    for row in r["rows"]:
+        key = (row.get("text"), row.get("caption"))
+        if row.get("text") is not None and key in seen: continue
+        seen.add(key); out.append(row)
+    return out
 
 def judge(system, items, props, batch=20):
     """Asks the judge about `items` (dicts with i); returns {i: answer dict}."""
@@ -115,16 +123,16 @@ for ind in catalog:
         ans = judge(PAID_SYSTEM, [{"i": i, "text": cut(p["text"], 700)} for i, p in enumerate(flagged)], {"d": {"type": "string", "enum": ["paid", "gifted", "none"]}})
         record("paid-flagged", ind["id"], [(ans[i]["d"] == "paid", f"we say paid, judge says {ans[i]['d']}: {short(p['text'])}") for i, p in enumerate(flagged) if i in ans])
 
-    aff = rows(f"SELECT left(text, 900) AS text FROM posts_all WHERE is_affiliate ORDER BY md5(post_id::text || 'g') LIMIT {min(N, 80)}", scope)
+    aff = rows(f"SELECT left(text, 6000) AS text FROM posts_all WHERE is_affiliate ORDER BY md5(post_id::text || 'g') LIMIT {min(N, 80)}", scope)
     if len(aff) >= 10:
         ans = judge("These captions are from social media posts. For each answer shop: \"yes\" if the caption shows the creator is selling or linking the product through a platform shop or an affiliate or commission programme (TikTok Shop tags or wording, affiliate link, commission, LTK, Amazon storefront or associate); \"no\" if nothing in the caption shows that.",
-                    [{"i": i, "text": cut(p["text"], 700)} for i, p in enumerate(aff)], {"shop": {"type": "string", "enum": ["yes", "no"]}})
+                    [{"i": i, "text": p["text"]} for i, p in enumerate(aff)], {"shop": {"type": "string", "enum": ["yes", "no"]}}, batch=8)   # whole captions: a shop link sits deep in a long description
         record("affiliate", ind["id"], [(ans[i]["shop"] == "yes", f"we say affiliate or shop, judge says no: {short(p['text'])}") for i, p in enumerate(aff) if i in ans])
 
     # about-post: posts the dashboards keep.
     kept = rows(f"SELECT brand, coalesce(about, 'not judged') AS label, left(text, 600) AS text FROM posts_all WHERE length(coalesce(text, '')) >= 12 ORDER BY md5(post_id::text || 'c') LIMIT {N}", scope)
     ans = judge(f"These posts are filed under a tracked brand in a market research dashboard about {ind['name']}. For each, answer about: \"yes\" if the post is about that brand, its products, or mentions or tags it as one of the things in the post; \"no\" if the post has nothing to do with the brand (the name means something else here, or the post is unrelated).",
-                [{"i": i, "filed_under": p["brand"], "text": cut(p["text"], 500)} for i, p in enumerate(kept)], {"about": {"type": "string", "enum": ["yes", "no"]}})
+                [{"i": i, "filed_under": p["brand"], "text": p["text"]} for i, p in enumerate(kept)], {"about": {"type": "string", "enum": ["yes", "no"]}})
     record("about-post", ind["id"], [(ans[i]["about"] == "yes", f"kept under {p['brand']} (our label: {p['label']}), judge says not about it: {short(p['text'])}") for i, p in enumerate(kept) if i in ans])
 
     if not rows("SELECT 1 AS x FROM comments_all LIMIT 1", scope): continue
@@ -158,7 +166,7 @@ And attribute, for brand or category comments, the one thing people judge in thi
     record("intent", ind["id"], [(ans[i]["buying"] == "yes", f"counted as a buying signal, judge says no: {short(c['text'])}") for i, c in enumerate(it) if i in ans])
 
     # Per brand as "us": the two lists Tom called out.
-    for b in brands:
+    for b in ([] if "--no-brands" in sys.argv else brands):
         sc = {"industry": ind["id"], "focal": b, "competitors": [x for x in brands if x != b]}
         qs = rows("SELECT left(coalesce(c.faq_phrase, c.text), 300) AS text, left(p.text, 350) AS caption FROM brand_comments_all c LEFT JOIN posts_all p ON p.segment_id = c.segment_id AND p.post_id = c.post_id WHERE c.brand = focal_brand() AND c.faq_topic IS NOT NULL AND coalesce(c.reply_count, 0) = 0 ORDER BY c.likes DESC NULLS LAST LIMIT 40", sc)
         if len(qs) >= 10:
@@ -166,7 +174,7 @@ And attribute, for brand or category comments, the one thing people judge in thi
                         [{"i": i, "caption": q["caption"], "question": q["text"]} for i, q in enumerate(qs)], {"about": {"type": "string", "enum": ["yes", "no"]}})
             record("questions", b, [(ans[i]["about"] == "yes", f"listed as a brand question, judge says no: {short(q['text'])}") for i, q in enumerate(qs) if i in ans])
         ec = rows("""WITH e AS (SELECT username, sum(engagement) AS eng FROM posts_all WHERE brand = focal_brand() AND username IS NOT NULL AND NOT is_owned GROUP BY 1 HAVING NOT bool_or(is_paid) AND NOT bool_or(is_gifted) ORDER BY 2 DESC NULLS LAST LIMIT 20)
-                     SELECT p.username, left(p.text, 900) AS text FROM posts_all p JOIN e USING (username) WHERE p.brand = focal_brand() ORDER BY e.eng DESC, p.engagement DESC NULLS LAST LIMIT 60""", sc)
+                     SELECT p.username, left(p.text, 900) AS text FROM posts_all p JOIN e USING (username) WHERE p.brand = focal_brand() ORDER BY e.eng DESC, p.engagement DESC NULLS LAST LIMIT 60""", sc, once=False)
         if ec:
             ans = judge(PAID_SYSTEM, [{"i": i, "text": cut(p["text"], 700)} for i, p in enumerate(ec)], {"d": {"type": "string", "enum": ["paid", "gifted", "none"]}})
             by = {}
