@@ -342,3 +342,19 @@ The owner asked for a review of the quality of the category changes. An independ
 - The list of brand-owned accounts is a draft (`docs/brand-accounts-draft.md`). Earned share depends on it.
 - Gifted posts are left out of earned share. Tom to confirm.
 - The live site's own upgrade has not been watched.
+
+## 2 December 2026: accuracy measured fairly, on the live site
+
+The accuracy check had three faults of its own, found when sixteen labels came out below the line:
+
+- It scored the attribute of every category against hair removal's six. It now uses the category's profile.
+- It counted one text several times (a post about several brands is filed under each, its comments too), and it showed the judge less of a caption than the reader saw. Each text is now judged once, the judge sees the whole caption for shop links and the reader's 600 characters for "about the brand".
+- It was run on a test copy where most spirits comments had never been read by the model.
+
+Run against the live site on all ten industries (gpt-5.5 as judge, `docs/accuracy-report.md`): eight of the nine checks pass overall. Paid 97%, paid from the caption 91%, affiliate 99%, posts about the brand 92%, attribute 92%, buying signals 96%, unanswered questions 97%, earned creators 92%. Comments about the brand or category: 88%, below the line; the misses are mostly comments we leave out that the judge would count, so brand comments are undercounted, not padded.
+
+Below the line in one place: posts about the brand for enterprise technology (73%) and the nation brand (83%), spirits comment labels at 87% to 89%, and earned creators for three spirits brands (hosted guests read as earned; the reader now counts a creator the brand hosted or invited as gifted, for new readings only).
+
+Not done: the spirits posts already read were not read again for hosted creators (under 2% of earned posts). Enterprise technology's posts about the brand were not looked into.
+
+A walk through a spirits dashboard (64 boxes run against the live data, none failing, none empty) changed five pieces of wording, and "What the copy should say" now leaves out comments that name a tracked rival and not us.

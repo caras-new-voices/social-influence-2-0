@@ -4,66 +4,66 @@
  "lines": [
   {
    "what": "Paid, gifted or neither",
-   "agreement": 97.0,
-   "sample": "1,500 posts",
+   "agreement": 97.4,
+   "sample": "1,469 posts",
    "scope": "All industries",
-   "measured": "18 November 2026",
+   "measured": "2 December 2026",
    "key": "paid"
   },
   {
    "what": "Posts shown as paid from the caption really disclose it",
-   "agreement": 92.0,
-   "sample": "718 posts",
+   "agreement": 91.1,
+   "sample": "700 posts",
    "scope": "All industries",
-   "measured": "18 November 2026",
+   "measured": "2 December 2026",
    "key": "paid-flagged"
   },
   {
    "what": "Posts kept are about the brand they are filed under",
-   "agreement": 89.7,
-   "sample": "1,499 posts",
+   "agreement": 92.1,
+   "sample": "1,486 posts",
    "scope": "All industries",
-   "measured": "18 November 2026",
+   "measured": "2 December 2026",
    "key": "about-post"
   },
   {
    "what": "A comment is about the brand or category, or it is not",
-   "agreement": 89.7,
-   "sample": "300 comments",
-   "scope": "Hair removal and shaving",
-   "measured": "23 November 2026",
+   "agreement": 88.3,
+   "sample": "571 comments",
+   "scope": "All industries",
+   "measured": "2 December 2026",
    "key": "about-comment"
   },
   {
    "what": "The right one of the six attributes on a brand comment",
-   "agreement": 95.3,
-   "sample": "150 comments",
-   "scope": "Hair removal and shaving",
-   "measured": "23 November 2026",
+   "agreement": 91.9,
+   "sample": "273 comments",
+   "scope": "All industries",
+   "measured": "2 December 2026",
    "key": "attribute"
   },
   {
    "what": "Comments counted as buying signals are buying signals",
-   "agreement": 100.0,
-   "sample": "150 comments",
-   "scope": "Hair removal and shaving",
-   "measured": "23 November 2026",
+   "agreement": 96.0,
+   "sample": "278 comments",
+   "scope": "All industries",
+   "measured": "2 December 2026",
    "key": "intent"
   },
   {
    "what": "Unanswered questions are about the brand",
-   "agreement": 93.8,
-   "sample": "177 comments",
+   "agreement": 97.4,
+   "sample": "340 comments",
    "scope": "All industries",
-   "measured": "23 November 2026",
+   "measured": "2 December 2026",
    "key": "questions"
   },
   {
    "what": "Earned creators: no disclosure in their captions",
-   "agreement": 93.5,
-   "sample": "108 creators",
+   "agreement": 91.9,
+   "sample": "372 creators",
    "scope": "All industries",
-   "measured": "23 November 2026",
+   "measured": "2 December 2026",
    "key": "earned"
   },
   {
@@ -209,6 +209,14 @@
    "sample": "300 comments",
    "scope": "Spirits and ready-to-drink",
    "measured": "30 November 2026"
+  },
+  {
+   "key": "affiliate",
+   "what": "Posts shown as affiliate or shop: does the caption show it?",
+   "agreement": 98.9,
+   "sample": "368 posts",
+   "scope": "All industries",
+   "measured": "2 December 2026"
   }
  ]
 }
