@@ -4,6 +4,7 @@ import remarkGfm from "remark-gfm";
 import { useMemo } from "react";
 import { kpiWithCompare, selfCompares, type Row } from "@/lib/chart-data";
 import { sanitizeHtml } from "@/lib/format";
+import { getWorkspace } from "@/lib/brands";
 import type { WidgetSpec } from "@/lib/widgets";
 import { formatWindow } from "@/lib/period";
 import { BarChartW, CompareBarChart, CompareLineChart, CompareTable, DataTable, KpiRow, LineChartW, SegmentedBar, type PeriodLabels } from "./Charts";
@@ -17,6 +18,20 @@ export function Markdown({ text }: { text: string }) {
   );
 }
 
+const escAttr = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/**
+ * Composed text marks a creator's handle with <cite>. Here each becomes a link to that creator's page, which
+ * lists their posts for the same brands, as a creator's name in a table already does.
+ */
+function linkCreators(html: string): string {
+  const scope = getWorkspace().scope;
+  return html.replace(/<cite>([^<]{1,80})<\/cite>/g, (_m, raw: string) => {
+    const handle = raw.replace(/&amp;/g, "&").trim();
+    const q = scope ? `?scope=${encodeURIComponent(JSON.stringify(scope))}` : "";
+    return `<a class="tbl__creator" href="${escAttr(`/creator/${encodeURIComponent(handle)}${q}`)}" title="${escAttr(`See ${handle}'s posts`)}">${raw}</a>`;
+  });
+}
+
 export function InsightBody({ rows, spec }: { rows: Row[]; spec: WidgetSpec }) {
   const row = rows[0] ?? {};
   const headline = (row.headline as string | undefined) ?? undefined;
@@ -25,7 +40,7 @@ export function InsightBody({ rows, spec }: { rows: Row[]; spec: WidgetSpec }) {
   return (
     <div className="insight">
       {headline && <div className="insight__headline">{headline}</div>}
-      {isHtml ? <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(body) }} /> : <Markdown text={body} />}
+      {isHtml ? <div dangerouslySetInnerHTML={{ __html: linkCreators(sanitizeHtml(body)) }} /> : <Markdown text={body} />}
     </div>
   );
 }

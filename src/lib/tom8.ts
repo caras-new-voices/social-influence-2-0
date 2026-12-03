@@ -247,6 +247,8 @@ ca AS (
 const SCORE_NOTE = "Creator score, out of 100: 40% is how their engagement vs norm ranks among all creators, 20% how the buying signals under their posts rank (where they have 20+ brand comments), 15% theme fit, 10% audience match (the share of their audience inside the target audience set under Brands; a neutral half when no target is set or their audience is not known), 10% value (their modelled fee per engagement, cheapest best) and 5% availability (lost when a rival has paid them). It counts for less when a creator has few posts. Creators with 2+ posts on one platform, and a creator on two platforms is scored for each; brand-owned accounts are left out";
 
 const li = (parts: string) => `'<li>' || ${parts} || '</li>'`;
+/** A creator's handle in composed text. The page turns it into a link to that creator's posts (WidgetBody). */
+const CR = (handle: string) => `'<cite>' || ${handle} || '</cite>'`;
 const pct = (expr: string) => `round((100.0 * (${expr}))::numeric, 0)`;
 const x2 = (expr: string) => `to_char(round((${expr})::numeric, 2), 'FM990.00') || '×'`;
 
@@ -267,7 +269,7 @@ fmt AS (
 ), cr AS (
   SELECT theme, username, sum(eng_s) / NULLIF(sum(expected), 0) AS cvs FROM tp WHERE username IS NOT NULL AND NOT is_owned GROUP BY 1, 2 HAVING count(*) >= 2
 ), crr AS (
-  SELECT theme, string_agg(username || ' (' || ${x2("cvs")} || ')', ', ' ORDER BY cvs DESC) AS names
+  SELECT theme, string_agg(${CR("username")} || ' (' || ${x2("cvs")} || ')', ', ' ORDER BY cvs DESC) AS names
   FROM (SELECT cr.*, row_number() OVER (PARTITION BY theme ORDER BY cvs DESC) AS k FROM cr WHERE cvs >= 1) y WHERE k <= 3 GROUP BY 1
 ), mk AS (
   SELECT theme, string_agg(country || ' (' || n || ' posts)', ', ' ORDER BY n DESC) AS markets
@@ -1045,7 +1047,7 @@ oc AS MATERIALIZED (
   WHERE c.brand = focal_brand() AND c.attribute IS NOT NULL AND p.username IS NOT NULL AND NOT p.is_owned
 ),
 cr AS (SELECT attribute, username, count(*) FILTER (WHERE pos) AS k, row_number() OVER (PARTITION BY attribute ORDER BY count(*) FILTER (WHERE pos) DESC, username) AS rk FROM oc GROUP BY 1, 2 HAVING count(*) FILTER (WHERE pos) >= 2),
-crn AS (SELECT attribute, string_agg(username || ' (' || k || ')', ', ' ORDER BY rk) AS names FROM cr WHERE rk <= 3 GROUP BY 1),
+crn AS (SELECT attribute, string_agg(${CR("username")} || ' (' || k || ')', ', ' ORDER BY rk) AS names FROM cr WHERE rk <= 3 GROUP BY 1),
 qp AS (SELECT DISTINCT ON (attribute) attribute, left(text, 150) AS said FROM oc WHERE pos AND length(text) >= 25 ORDER BY attribute, likes DESC, text),
 qn AS (SELECT DISTINCT ON (attribute) attribute, left(text, 150) AS said FROM oc WHERE neg AND length(text) >= 20 ORDER BY attribute, likes DESC, text),
 ai AS MATERIALIZED (
@@ -1258,7 +1260,7 @@ SELECT attribute, said AS "in their words", likes, username AS "said by" FROM c 
         sql: `WITH ${CREATOR_SCORE},
 pick AS (SELECT cs.*, row_number() OVER (ORDER BY score DESC) AS rk FROM cs WHERE rel IN ('unpaid', 'rivals only')), top AS (SELECT * FROM pick WHERE rk <= 5), n AS (SELECT count(*) AS k FROM top)
 SELECT CASE WHEN n.k = 0 THEN 'No creator with two or more posts in this period' ELSE 'The ' || n.k || ' highest-scoring creators we have not paid' END AS headline,
-       CASE WHEN n.k = 0 THEN '<p>Try a longer period.</p>' ELSE (SELECT '<ul>' || string_agg(${li(`'<strong>' || top.creator || '</strong> (' || coalesce(top.platform, '') || ', score ' || round(top.score::numeric, 0) || '): engagement ' || ${x2("top.vs")} || ' the norm over ' || top.posts || ' posts'
+       CASE WHEN n.k = 0 THEN '<p>Try a longer period.</p>' ELSE (SELECT '<ul>' || string_agg(${li(`'<strong>' || ${CR("top.creator")} || '</strong> (' || coalesce(top.platform, '') || ', score ' || round(top.score::numeric, 0) || '): engagement ' || ${x2("top.vs")} || ' the norm over ' || top.posts || ' posts'
          || CASE WHEN top.theme IS NOT NULL THEN ', mostly on ' || lower(top.theme) ELSE '' END || CASE WHEN top.rel = 'rivals only' THEN '. Posts about ' || top.brands || ', not yet about us' ELSE '. Already posts about us unpaid' END || '.'`)}, '' ORDER BY top.rk) || '</ul>' FROM top) END AS body
 FROM n`,
         rationale: "A shortlist to act on: who already wins the conversation and has not been paid by us.",
