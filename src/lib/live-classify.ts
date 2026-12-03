@@ -518,6 +518,17 @@ export async function givenUp(db: Db): Promise<number> {
 }
 
 export interface PendingReads { industry: string; posts: number; comments: number }
+/**
+ * Industries whose corrections are waiting to be applied. Their waiting rows cannot be counted until then
+ * (the corrections refill the columns the count looks at), so pendingReads leaves them out: an empty list
+ * from it means "nothing waits" only when this is empty too.
+ */
+export async function settlingIndustries(db: Db): Promise<string[]> {
+  const inds = await db.query<{ id: string }>(`SELECT id FROM industries ORDER BY sort, id`);
+  const out: string[] = [];
+  for (const ind of inds) if (!getProfile(ind.id).broken && !(await industrySettled(db, ind.id))) out.push(ind.id);
+  return out;
+}
 /** New posts and comments waiting to be read, per industry whose labels are otherwise settled. */
 export async function pendingReads(db: Db): Promise<PendingReads[]> {
   const inds = await db.query<{ id: string }>(`SELECT id FROM industries ORDER BY sort, id`);
