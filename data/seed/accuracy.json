@@ -211,6 +211,14 @@
    "measured": "30 November 2026"
   },
   {
+   "key": "about-comment-sleep-tech",
+   "what": "Sleep technology comments: about the brand or category, or not?",
+   "agreement": 84.9,
+   "sample": "279 comments",
+   "scope": "Sleep technology and wearables",
+   "measured": "3 December 2026"
+  },
+  {
    "key": "affiliate",
    "what": "Posts shown as affiliate or shop: does the caption show it?",
    "agreement": 98.9,
