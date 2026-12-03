@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
+import { BackLink } from "@/components/BackLink";
 import { CreatorPosts } from "@/components/CreatorPosts";
 import { getBrands, SENTIMENT_COLORS } from "@/lib/brands";
 import { getCreatorPage, platformProfileUrl } from "@/lib/creators";
@@ -42,7 +42,7 @@ async function render(handle: string, sp: { platform?: string; id?: string; from
       title={p.username}
       titleSlot={
         <div className="row" style={{ gap: "0.75rem", minWidth: 0 }}>
-          <Link href={sp.from ? `/dashboard/${sp.from}` : "/"} className="im-btn im-btn-ghost im-btn-sm">← Back</Link>
+          <BackLink href={sp.from ? `/dashboard/${sp.from}` : "/"} />
           <h1 className="truncate">@{p.username}</h1>
           <span className="im-badge">{p.network}</span>
         </div>
