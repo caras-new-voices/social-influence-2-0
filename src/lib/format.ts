@@ -198,7 +198,7 @@ export function languageName(code: string | null | undefined): string {
   }
 }
 
-const ALLOWED_TAGS = new Set(["h3", "h4", "p", "ul", "ol", "li", "strong", "em", "b", "i", "br", "span"]);
+const ALLOWED_TAGS = new Set(["h3", "h4", "p", "ul", "ol", "li", "strong", "em", "b", "i", "br", "span", "cite"]);
 
 /** Minimal HTML sanitizer for the precomputed insight fragments: allow-listed tags, no attributes. */
 export function sanitizeHtml(html: string): string {
