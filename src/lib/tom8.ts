@@ -372,7 +372,7 @@ export const LEADER_VIEWS: LeaderView[] = [
   {
     id: "brand", label: "Brand lead",
     asks: [
-      { question: "Where are we losing share in the themes that matter?", titles: ["The three outcomes", "Where we are missing from winning themes"] },
+      { question: "Where are we losing share in the themes that matter?", titles: ["Where we are missing from winning themes", "The three outcomes"] },
       { question: "What do people love and hate about us against rivals?", titles: ["The answer: what to amplify, answer and attack"] },
       { question: "What white space can we own?", titles: ["The white-space map", "Content briefs for the top three themes"] },
     ],
