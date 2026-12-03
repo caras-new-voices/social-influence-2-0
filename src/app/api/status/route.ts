@@ -2,17 +2,33 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { ensureReady } from "@/lib/schema";
 import { hasWorkspaceHeader, llmMode, llmModel } from "@/lib/claude";
-import { givenUp, liveReadingEnabled, pendingReads } from "@/lib/live-classify";
+import { givenUp, liveReadingEnabled, pendingReads, settlingIndustries } from "@/lib/live-classify";
 
 export const dynamic = "force-dynamic";
 
 // Every open dashboard asks for this, and counting what waits scans the comments: once a minute is enough.
-const g = globalThis as unknown as { __siWaiting?: { at: number; rows: Awaited<ReturnType<typeof pendingReads>> } };
-async function waitingRows(db: Awaited<ReturnType<typeof getDb>>) {
-  if (g.__siWaiting && Date.now() - g.__siWaiting.at < 60_000) return g.__siWaiting.rows;
-  const rows = await pendingReads(db).catch(() => []);
-  g.__siWaiting = { at: Date.now(), rows };
-  return rows;
+// While an industry's corrections wait to be applied its rows cannot be counted, and the count used to read
+// empty: a reading in progress looked finished. The last real count for it is kept and it is named in "settling".
+type Waiting = { rows: Awaited<ReturnType<typeof pendingReads>>; settling: string[] };
+const g = globalThis as unknown as { __siWaiting2?: { at: number; v: Waiting } };
+async function waitingRows(db: Awaited<ReturnType<typeof getDb>>): Promise<Waiting> {
+  if (g.__siWaiting2 && Date.now() - g.__siWaiting2.at < 60_000) return g.__siWaiting2.v;
+  const last = g.__siWaiting2?.v;
+  let v: Waiting;
+  try {
+    const settling = await settlingIndustries(db);
+    const rows = await pendingReads(db);
+    for (const id of settling) {
+      const kept = last?.rows.find((r) => r.industry === id);
+      if (kept && !rows.some((r) => r.industry === id)) rows.push(kept);
+    }
+    v = { rows, settling };
+  } catch {
+    // A count that failed is not a count of zero.
+    v = last ?? { rows: [], settling: ["unknown"] };
+  }
+  g.__siWaiting2 = { at: Date.now(), v };
+  return v;
 }
 
 export async function GET(req: Request) {
@@ -27,6 +43,7 @@ export async function GET(req: Request) {
     }
     const [p] = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM posts_raw");
     const [c] = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM comments_raw");
+    const waiting = await waitingRows(db);
     return NextResponse.json({
       ok: true,
       db: db.kind,
@@ -36,8 +53,9 @@ export async function GET(req: Request) {
       model: llmModel(),
       workspaceHeader: hasWorkspaceHeader(),
       // New posts and comments waiting for the model's reading (run /api/cron/upkeep), and whether it can read them.
+      // settling: industries whose corrections are being applied; their count is the last real one, or missing.
       // givenUp: rows the model gave no answer for in three rounds; they keep the word rules' labels.
-      newRows: { reader: liveReadingEnabled(), waiting: await waitingRows(db), givenUp: await givenUp(db).catch(() => 0) },
+      newRows: { reader: liveReadingEnabled(), waiting: waiting.rows, settling: waiting.settling, givenUp: await givenUp(db).catch(() => 0) },
     });
   } catch (e) {
     return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 });

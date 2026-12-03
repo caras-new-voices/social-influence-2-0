@@ -119,7 +119,7 @@ async function run(req: Request) {
     const again = more && (!stuck || idle < MAX_IDLE) && mayChain;
     if (lifeline) clearTimeout(lifeline);
     await end(again ? (stuck ? "quiet, trying again" : "continues") : stuck ? "stopped: nothing read while rows wait" : reading?.note?.startsWith("The limit") ? "stopped: daily limit" : more ? "stopped: chain limit" : "done",
-      { posts: reading?.posts ?? 0, comments: reading?.comments ?? 0, failed: reading?.failed ?? 0, reread: (reread?.comments ?? 0) + (reread?.posts ?? 0), waiting: Math.max(0, waiting), corrections: applied.pending, warmed: warm?.worked ?? null, readBudget });
+      { posts: reading?.posts ?? 0, comments: reading?.comments ?? 0, failed: reading?.failed ?? 0, reread: (reread?.comments ?? 0) + (reread?.posts ?? 0), waiting: applied.pending ? null : Math.max(0, waiting), corrections: applied.pending, warmed: warm?.worked ?? null, readBudget });
     // After the response is sent, so this run ends and the next one has its own time limit.
     if (again) after(() => handOver(false, stuck));
     return NextResponse.json({ ok: true, run: n, chain, ms: Date.now() - started, corrections: { pending: applied.pending }, reading, reread, warm, continues: again });
