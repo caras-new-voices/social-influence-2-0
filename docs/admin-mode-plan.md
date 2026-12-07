@@ -1,6 +1,6 @@
 # Admin mode: comment on boxes, export for Claude
 
-Status: plan only. Nothing is built. The owner answered twelve questions on 7 December 2026; the answers are folded in below and listed at the end.
+Status: built on 7 December 2026, see "As built" at the end. The owner answered twelve questions on 7 December 2026; the answers are folded in below and listed at the end.
 
 ## What it is for
 
@@ -130,3 +130,18 @@ The site has no sign-in. So in the first version, anyone who can open the site c
 10. Where it works: the main dashboard page only.
 11. Keep boxes: exported as a short "Do not change these" list.
 12. Instruction to Claude: plan first, then wait for "build it".
+
+## As built
+
+Built as planned, with these differences:
+
+- **The note opens from a button on each box, not a strip under the title.** Small boxes, such as a headline number two rows high, have no room for a strip. The button shows the verdict, and the note itself opens in a panel docked at the bottom right, so the box stays in view.
+- **There is no template version number.** The export gives the template's name and file, and the site build it was exported from.
+- **A Keep with a comment is exported in full**, since the comment may ask for something. A Keep without one goes in the "Do not change these" list.
+- **A note finds its box by id, then by its template name.** So a note survives a box being replaced by the "template has moved on" update.
+- **The last section of the export lists every box in page order**, with the verdict next to the commented ones, not only the uncommented boxes.
+- **Reading what the boxes showed has a time limit** of two and a half minutes per export. Past it, a box says it was not read.
+
+Code: `src/lib/notes.ts` (storage and export), `src/lib/notes-shared.ts` (the note's shape), `src/components/AdminNotes.tsx` (switch state, bar, button, panel), `src/app/api/dashboards/[id]/notes` (read, save, clear, export). The tab summaries moved from `DashboardCanvas.tsx` to `src/lib/summary.ts` so the export can use them.
+
+Tested in a browser on a local copy with a hair removal dashboard: off by default; Edit asks where to fix and flags a note without a choice; one note across two tabs; tab and dashboard notes; notes survive a reload; download and copy give the same file; a done note leaves the export; clearing done notes; a note on a deleted box; nothing shows on a read-only view or a share link. Not tested: a fresh Claude session acting on an exported file.

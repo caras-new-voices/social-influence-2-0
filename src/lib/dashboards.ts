@@ -1,5 +1,6 @@
 import { getDb } from "./db";
 import { createSession, deleteDashboardSessions } from "./chat-sessions";
+import { deleteNotes } from "./notes";
 import { ensureReady } from "./schema";
 import { PeriodStateSchema, type PeriodState } from "./period";
 import { OnboardingStateSchema, type OnboardingState } from "./wizard";
@@ -117,6 +118,7 @@ export async function deleteDashboard(id: string): Promise<void> {
   await ensureReady();
   const db = await getDb();
   await deleteDashboardSessions(id);
+  await deleteNotes(id);
   await db.query(`DELETE FROM dashboards WHERE id = $1`, [id]);
 }
 

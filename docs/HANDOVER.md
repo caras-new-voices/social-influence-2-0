@@ -131,6 +131,7 @@ Where things are:
 - `src/lib/openai-key.ts`: the one place the OpenAI key is read.
 - `src/lib/templates.ts`, `starter.ts`, `tom.ts`, `template-build.ts`, `template-check.ts`: the templates and their test.
 - `src/lib/wizard.ts`: guided setup. `src/lib/usage.ts`: token usage. `src/lib/reports.ts`: month reviews.
+- `src/lib/notes.ts`, `notes-shared.ts`, `src/components/AdminNotes.tsx`: admin mode. A reviewer turns it on in the dashboard header, leaves one note per box, tab or dashboard (table `box_notes`, one row per dashboard and target), and exports the open notes as a Markdown file for Claude from `/api/dashboards/<id>/notes/export`. A box is found again by its id, then by its template name (`tkey`). The file tells Claude to plan first and wait. Plan and decisions: `docs/admin-mode-plan.md`.
 - `src/components/BrandPicker.tsx`, `Workspace.tsx`, `ChatPanel.tsx`, `OnboardingWizard.tsx`, `DashboardList.tsx`: the main screens.
 - `docs/`: one plan per feature, each with an "As built" section.
 

@@ -1,4 +1,5 @@
 "use client";
+import { NoteButton, useNoteClass } from "./AdminNotes";
 import { getWorkspace } from "@/lib/brands";
 import { scopeKey } from "@/lib/scope-shared";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -265,6 +266,7 @@ export function WidgetCard({
   const empty = !loading && !error && rows.length === 0 && spec.type !== "insight";
   const blocked = !showAnyway && inPeriod && (thin || empty);
   const toast = useToast();
+  const noteClass = useNoteClass(spec.id);
   const chartLike = ["bar", "stacked_bar", "line", "segmented", "kpi"].includes(spec.type);
   const showCopy = (tableView || spec.type === "table") && rows.length > 0;
   const copyCsv = async () => {
@@ -274,12 +276,13 @@ export function WidgetCard({
 
   if (spec.type === "section") {
     return (
-      <div className="widget widget--section">
+      <div className={`widget widget--section ${noteClass}`}>
         <div className="section-head drag-handle">
           <h3>{spec.title}</h3>
           <VoiceButton title={spec.title} onClick={() => onVoice([])} />
           {spec.subtitle && <span className="widget__sub">{spec.subtitle}</span>}
           <span className="grow" />
+          <NoteButton spec={spec} />
           <span className="widget__actions no-drag">
             <button className="widget__ask" onClick={onAsk} aria-label={`Ask AI about ${spec.title}`}>{I.spark} Ask AI</button>
             <button className="im-btn im-btn-ghost im-btn-icon" onClick={onEdit} aria-label="Edit section">{I.edit}</button>
@@ -291,7 +294,7 @@ export function WidgetCard({
   }
 
   return (
-    <div className="widget">
+    <div className={`widget ${noteClass}`}>
       <VoiceButton title={spec.title} onClick={() => onVoice(rows)} />
       <div className="widget__head drag-handle">
         <div className="grow">
@@ -302,6 +305,7 @@ export function WidgetCard({
           {spec.subtitle && <div className="widget__sub">{spec.subtitle}</div>}
         </div>
         <div className="widget__toolbar no-drag">
+          <NoteButton spec={spec} />
           <button className="widget__ask" onClick={onAsk} aria-label={`Ask AI about ${spec.title}`} title="Chat with the analyst about this element">{I.spark} Ask AI</button>
           <div className="widget__actions">
           <button className="im-btn im-btn-ghost im-btn-icon" onClick={onExpand} aria-label="Expand to full screen" title="Expand">{I.expand}</button>

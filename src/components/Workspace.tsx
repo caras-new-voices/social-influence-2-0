@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Layout } from "react-grid-layout";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -27,7 +27,11 @@ import { useConfirm } from "./Confirm";
 import { useWorkspace } from "./WorkspaceProvider";
 import { ShareDialog } from "./ShareDialog";
 import { TemplateUpdate } from "./TemplateUpdate";
+import { AdminBar, AdminProvider } from "./AdminNotes";
 import { scopeKey, type DashboardScope } from "@/lib/scope-shared";
+
+const readAdmin = () => { try { return window.localStorage.getItem("si_admin") === "1"; } catch { return false; } };
+const subscribeAdmin = (fn: () => void) => { window.addEventListener("si-admin", fn); window.addEventListener("storage", fn); return () => { window.removeEventListener("si-admin", fn); window.removeEventListener("storage", fn); }; };
 
 export function Workspace({ dashboard }: { dashboard: DashboardRecord }) {
   const router = useRouter();
@@ -54,6 +58,10 @@ export function Workspace({ dashboard }: { dashboard: DashboardRecord }) {
   // The brief's three buyers each ask something different first: the summary can be read as any of them. ?for= keeps it in the link.
   const forParam = useSearchParams().get("for");
   const [leaderId, setLeaderId] = useState<string | null>(LEADER_VIEWS.some((l) => l.id === forParam) ? forParam : null);
+  // Admin mode: notes on boxes for a reviewer. The choice stays with the browser; a read-only view never has it.
+  const adminChoice = useSyncExternalStore(subscribeAdmin, () => readAdmin(), () => false);
+  const admin = adminChoice && !readOnly;
+  const toggleAdmin = () => { try { window.localStorage.setItem("si_admin", adminChoice ? "0" : "1"); } catch { /* private mode */ } window.dispatchEvent(new Event("si-admin")); };
   const leader = LEADER_VIEWS.find((l) => l.id === leaderId) ?? null;
   const leaderSummary = useMemo(() => (leader ? leaderParts(widgets, leader.asks) : null), [leader, widgets]);
   const pickLeader = (id: string | null) => {
@@ -314,6 +322,7 @@ export function Workspace({ dashboard }: { dashboard: DashboardRecord }) {
 
   return (
     <PeriodProvider state={period} onChange={setPeriod}>
+    <AdminProvider dashboardId={dashboard.id} on={admin}>
     <Shell
       title={name}
       titleSlot={
@@ -369,6 +378,7 @@ export function Workspace({ dashboard }: { dashboard: DashboardRecord }) {
               </span>
             )}
           </span>
+          {!readOnly && <button className={`im-btn ${admin ? "im-btn-primary" : "im-btn-secondary"}`} aria-pressed={admin} onClick={toggleAdmin} title="Leave notes on the boxes and export them for Claude">Admin mode{admin ? ": on" : ""}</button>}
           <button className="im-btn im-btn-secondary" onClick={() => setSharing(true)} title="A link that opens this view and can change nothing">Share</button>
           <button className="im-btn im-btn-primary" onClick={() => void save()} disabled={saving || !dirty}>{saving ? "Saving…" : "Save"}</button>
         </>
@@ -397,6 +407,7 @@ export function Workspace({ dashboard }: { dashboard: DashboardRecord }) {
           )}
           {!readOnly && <TemplateUpdate dashboardId={dashboard.id} widgets={widgets} apply={(next, summary) => { mutate(() => next); toast(`Dashboard updated (${summary}). Press Save to keep it, or Undo to go back.`); }} />}
           <PeriodBar counts={periodCounts} />
+          {admin && <AdminBar dashboardId={dashboard.id} widgets={widgets} dirty={dirty} exportQuery={linkQuery().slice(1)} tab={canSummarise && view === "summary" ? { id: leader?.id ?? null, label: leader?.label ?? "The five answers" } : null} />}
           {canSummarise && (
             <div className="viewswitch" role="tablist" aria-label="How much of the dashboard to show">
               <button role="tab" aria-selected={view === "summary"} className={view === "summary" ? "is-on" : ""} onClick={() => setView("summary")}>Summary</button>
@@ -491,6 +502,7 @@ export function Workspace({ dashboard }: { dashboard: DashboardRecord }) {
         />
       )}
     </Shell>
+    </AdminProvider>
     </PeriodProvider>
   );
 }
