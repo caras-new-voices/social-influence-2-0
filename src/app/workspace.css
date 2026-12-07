@@ -512,3 +512,44 @@
 .tplup__check { display: inline-flex; gap: 0.4rem; align-items: baseline; }
 @media (max-width: 700px) { .tplup__list { columns: 1; } }
 .reading { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.75rem; padding: 0.55rem 0.85rem; border: 1px solid #f1d38a; background: #fff8e6; border-radius: 0.6rem; font-size: 13.5px; }
+
+/* Admin mode: notes on boxes (AdminNotes.tsx). */
+.adminbar { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin: 0.6rem 0 0; padding: 0.5rem 0.75rem; border: 1px solid var(--Primary-600); border-radius: 0.6rem; background: var(--Primary-50); position: sticky; top: 0; z-index: 20; }
+.adminbar__title { color: var(--Primary-950); }
+.adminbar__count { font-size: 13px; }
+.adminbar__name { width: 9rem; height: 1.9rem; font-size: 13px; }
+.adminbar__has { border-color: var(--Primary-600); font-weight: 600; }
+.adminbar a.is-disabled { opacity: 0.5; pointer-events: none; }
+.notebtn { flex: none; border: 1px dashed var(--Base-05, #b5b5b5); background: var(--Base-00); border-radius: 999px; padding: 0.15rem 0.6rem; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; color: inherit; }
+.notebtn b { color: #b45309; }
+.notebtn.is-open { outline: 2px solid var(--Primary-600); outline-offset: 1px; }
+.notebtn--plain { border: 1px solid #2563eb; background: #dbeafe; color: #1e3a8a; }
+.notebtn--keep { border: 1px solid #15803d; background: #dcfce7; color: #14532d; }
+.notebtn--edit { border: 1px solid #b45309; background: #fef3c7; color: #78350f; }
+.notebtn--remove { border: 1px solid #b91c1c; background: #fee2e2; color: #7f1d1d; }
+.notebtn--done { border: 1px solid var(--Base-05, #b5b5b5); background: var(--Base-02, #f3f3f3); color: #555; }
+.widget.has-note { border-left-width: 5px; }
+.widget--section.has-note { border-left: 5px solid; padding-left: 0.5rem; }
+.widget.has-note--plain { border-left-color: #2563eb; }
+.widget.has-note--keep { border-left-color: #15803d; }
+.widget.has-note--edit { border-left-color: #b45309; }
+.widget.has-note--remove { border-left-color: #b91c1c; }
+.widget.has-note--done { border-left-color: var(--Base-05, #b5b5b5); }
+.widget.has-note--open { outline: 2px solid var(--Primary-600); outline-offset: 2px; }
+.notepanel { position: fixed; right: 1rem; bottom: 1rem; width: min(24rem, calc(100vw - 2rem)); z-index: 45; display: flex; flex-direction: column; gap: 0.6rem; padding: 0.85rem; background: var(--Base-00); border: 1px solid var(--Base-04); border-radius: 0.8rem; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); }
+.notepanel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
+.notepanel__head div { display: flex; flex-direction: column; min-width: 0; }
+.notepanel__head b { overflow-wrap: anywhere; }
+.notepanel__verdicts { display: flex; gap: 0.35rem; }
+.verdict { flex: 1; border: 1px solid var(--Base-04); background: var(--Base-00); border-radius: 0.5rem; padding: 0.35rem 0; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; color: inherit; }
+.verdict--keep.is-on { border-color: #15803d; background: #dcfce7; color: #14532d; }
+.verdict--edit.is-on { border-color: #b45309; background: #fef3c7; color: #78350f; }
+.verdict--remove.is-on { border-color: #b91c1c; background: #fee2e2; color: #7f1d1d; }
+.notepanel__text { width: 100%; height: auto; resize: vertical; font-size: 13.5px; line-height: 1.4; padding: 0.5rem 0.6rem; }
+.notepanel__route { border: 1px solid var(--Base-04); border-radius: 0.5rem; padding: 0.4rem 0.6rem 0.5rem; display: flex; flex-direction: column; gap: 0.25rem; font-size: 13px; margin: 0; }
+.notepanel__route legend { font-weight: 600; padding: 0 0.25rem; }
+.notepanel__route.is-missing { border-color: #b45309; }
+.notepanel__warn { color: #b45309; font-weight: 600; }
+.notepanel__foot { display: flex; align-items: center; gap: 0.6rem; font-size: 13px; }
+.notepanel__done { display: flex; align-items: center; gap: 0.3rem; font-weight: 600; }
+@media print { .adminbar, .notepanel, .notebtn { display: none !important; } .widget.has-note { border-left-width: 1px; border-left-color: var(--Base-03); outline: 0; } }
