@@ -195,7 +195,9 @@ const GRID = (who: string) => `g AS (
  * markets: the average of the parts that are set). It counts as a neutral half when the dashboard
  * has no target or the creator's audience is not known, so nobody is punished for missing data.
  * (The CASE around least() matters: least() skips NULLs, so without it "no target" would read as a full match.)
- * cs(creator, platform, posts, ours, theirs, brands, vs, theme, fit, intent_k, rel, fee, avail, match, score).
+ * cs(creator, platform, posts, ours, theirs, brands, vs, theme, fit, intent_k, rel, fee, avail, match, score), and three columns
+ * that are not in the score: reach (views per post, followers where a post has no views), followers and
+ * c_n (brand comments under their posts). The shortlist uses reach as a floor.
  */
 const CREATOR_SCORE = `${SCORED("posts")},
 cp AS (
@@ -227,7 +229,8 @@ ca AS (
          bool_or(cp.is_paid AND cp.brand <> focal_brand()) AS paid_by_rival,
          avg((cp.budget_min + cp.budget_max) / 2.0) AS fee,
          sum((cp.budget_min + cp.budget_max) / 2.0) / NULLIF(sum(cp.engagement) FILTER (WHERE cp.budget_min IS NOT NULL AND cp.budget_max IS NOT NULL), 0) AS fee_per_eng,
-         sum(pc.n) AS c_n, sum(pc.intent) AS c_intent
+         sum(pc.n) AS c_n, sum(pc.intent) AS c_intent,
+         avg(CASE WHEN coalesce(cp.views, 0) > 0 THEN cp.views ELSE cp.followers END) AS reach, max(cp.followers) AS followers
   FROM cp LEFT JOIN pc ON pc.segment_id = cp.segment_id AND pc.post_id = cp.post_id GROUP BY 1, 2 HAVING count(*) >= 2
 ), cr AS (
   SELECT ca.*, percent_rank() OVER (ORDER BY ca.vs) AS p_vs,
@@ -238,6 +241,7 @@ ca AS (
   SELECT cr.creator, cr.platform, cr.posts, cr.ours, cr.theirs, cr.brands, cr.vs, ct.theme, ct.n::float / cr.posts AS fit,
          CASE WHEN cr.c_n >= 20 THEN 1000.0 * cr.c_intent / cr.c_n END AS intent_k,
          CASE WHEN cr.ours = 0 THEN 'rivals only' WHEN cr.paid_by_us THEN 'paid by us' WHEN cr.affiliate_of_ours THEN 'sells us for commission' WHEN cr.gifted_by_us THEN 'gifted by us' ELSE 'unpaid' END AS rel,
+         cr.reach, cr.followers, cr.c_n,
          cr.fee, CASE WHEN cr.paid_by_rival THEN 'paid by a rival' WHEN cr.theirs > 0 THEN 'posts about a rival, unpaid' ELSE 'no rival ties' END AS avail, am.match,
          100 * (0.40 * cr.p_vs + 0.20 * coalesce(cr.p_intent, cr.p_vs) + 0.15 * coalesce(ct.n::float / cr.posts, 0) + 0.10 * coalesce(am.match, 0.5) + 0.10 * coalesce(cr.p_value, 0.5) + 0.05 * CASE WHEN cr.paid_by_rival THEN 0 ELSE 1 END)
            * (0.6 + 0.4 * least(cr.posts - 2, 3) / 3.0) AS score
@@ -246,6 +250,8 @@ ca AS (
 )`;
 const SCORE_NOTE = "Creator score, out of 100: 40% is how their engagement vs norm ranks among all creators, 20% how the buying signals under their posts rank (where they have 20+ brand comments), 15% theme fit, 10% audience match (the share of their audience inside the target audience set under Brands; a neutral half when no target is set or their audience is not known), 10% value (their modelled fee per engagement, cheapest best) and 5% availability (lost when a rival has paid them). It counts for less when a creator has few posts. Creators with 2+ posts on one platform, and a creator on two platforms is scored for each; brand-owned accounts are left out";
 
+/** The shortlist of creators to brief leaves out anyone who reaches fewer people than this per post. */
+const REACH_FLOOR = 10000;
 const li = (parts: string) => `'<li>' || ${parts} || '</li>'`;
 /** A creator's handle in composed text. The page turns it into a link to that creator's posts (WidgetBody). */
 const CR = (handle: string) => `'<cite>' || ${handle} || '</cite>'`;
@@ -1256,13 +1262,28 @@ SELECT attribute, said AS "in their words", likes, username AS "said by" FROM c 
       {
         type: "insight", w: 12, h: 4,
         title: "The answer: creators to brief first",
-        subtitle: `Composed from the creator score below. ${SCORE_NOTE}.`,
+        subtitle: `Composed from the creator score below. Only creators who reach ${REACH_FLOOR.toLocaleString("en-US")} or more a post are listed (reach is views per post, or followers where a post has no views), so a high score on a tiny audience does not lead the list. Each line says which parts of the score are not known for that creator. ${SCORE_NOTE}.`,
         sql: `WITH ${CREATOR_SCORE},
-pick AS (SELECT cs.*, row_number() OVER (ORDER BY score DESC) AS rk FROM cs WHERE rel IN ('unpaid', 'rivals only')), top AS (SELECT * FROM pick WHERE rk <= 5), n AS (SELECT count(*) AS k FROM top)
-SELECT CASE WHEN n.k = 0 THEN 'No creator with two or more posts in this period' ELSE 'The ' || n.k || ' highest-scoring creators we have not paid' END AS headline,
-       CASE WHEN n.k = 0 THEN '<p>Try a longer period.</p>' ELSE (SELECT '<ul>' || string_agg(${li(`'<strong>' || ${CR("top.creator")} || '</strong> (' || coalesce(top.platform, '') || ', score ' || round(top.score::numeric, 0) || '): engagement ' || ${x2("top.vs")} || ' the norm over ' || top.posts || ' posts'
-         || CASE WHEN top.theme IS NOT NULL THEN ', mostly on ' || lower(top.theme) ELSE '' END || CASE WHEN top.rel = 'rivals only' THEN '. Posts about ' || top.brands || ', not yet about us' ELSE '. Already posts about us unpaid' END || '.'`)}, '' ORDER BY top.rk) || '</ul>' FROM top) END AS body
-FROM n`,
+pick AS (SELECT cs.*, row_number() OVER (ORDER BY score DESC) AS rk FROM cs WHERE rel IN ('unpaid', 'rivals only') AND reach >= ${REACH_FLOOR}), top AS (SELECT * FROM pick WHERE rk <= 5), n AS (SELECT count(*) AS k FROM top),
+tg AS (SELECT (target_gender() IS NOT NULL OR target_ages() IS NOT NULL OR target_markets() IS NOT NULL) AS has_target),
+kind AS (
+  SELECT CASE WHEN is_paid THEN 'paid' WHEN is_affiliate THEN 'affiliate' WHEN is_gifted THEN 'gifted' ELSE 'earned' END AS k, ${vs("brand = focal_brand()")} AS us, ${vs("brand <> focal_brand()")} AS them,
+         count(*) FILTER (WHERE brand = focal_brand()) AS n_us, count(*) FILTER (WHERE brand <> focal_brand()) AS n_them
+  FROM sp WHERE expected IS NOT NULL AND NOT is_owned GROUP BY 1
+), gap AS (
+  SELECT (SELECT '<p><strong>' || CASE WHEN e.them >= 1.5 * e.us THEN 'First, the gap behind this list: ' ELSE 'Unpaid posts, us against rivals: ' END || '</strong>our earned posts run at ' || ${x2("e.us")} || ' the norm, rivals'' at ' || ${x2("e.them")}
+           || coalesce((SELECT '. Gifted: ours ' || ${x2("g.us")} || ', theirs ' || ${x2("g.them")} FROM kind g WHERE g.k = 'gifted' AND g.n_us >= 10 AND g.n_them >= 10 AND g.us IS NOT NULL AND g.them IS NOT NULL), '')
+           || CASE WHEN e.them >= 1.5 * e.us THEN '. Rivals get far more from creators they do not pay, so the creators below matter more than more paid posts.' WHEN e.us >= 1.5 * e.them THEN '. Our unpaid creators already do better than theirs.' ELSE '.' END || '</p>'
+          FROM kind e WHERE e.k = 'earned' AND e.n_us >= 10 AND e.n_them >= 10 AND e.us IS NOT NULL AND e.them IS NOT NULL) AS html
+)
+SELECT CASE WHEN n.k = 0 THEN 'No unpaid creator with two or more posts reaches ${REACH_FLOOR.toLocaleString("en-US")} a post in this period' ELSE 'The ' || n.k || ' highest-scoring creators we have not paid' END AS headline,
+       coalesce(gap.html, '') || CASE WHEN n.k = 0 THEN '<p>Try a longer period.</p>' ELSE (SELECT '<ul>' || string_agg(${li(`'<strong>' || ${CR("top.creator")} || '</strong> (' || coalesce(top.platform, '') || ', score ' || round(top.score::numeric, 0) || '): engagement ' || ${x2("top.vs")} || ' the norm over ' || top.posts || ' posts'
+         || CASE WHEN top.reach IS NOT NULL THEN ', reaching about ' || to_char(round(top.reach::numeric, 0), 'FM999,999,999,990') || ' a post' ELSE '' END
+         || CASE WHEN top.theme IS NOT NULL THEN ', mostly on ' || lower(top.theme) ELSE '' END || CASE WHEN top.rel = 'rivals only' THEN '. Posts about ' || top.brands || ', not yet about us' ELSE '. Already posts about us unpaid' END
+         || CASE WHEN top.intent_k IS NOT NULL THEN '. Buying signals: ' || round(top.intent_k::numeric, 0) || ' per 1,000 brand comments' ELSE '. Buying signals not known (' || coalesce(top.c_n, 0)::int || CASE WHEN coalesce(top.c_n, 0) = 1 THEN ' brand comment' ELSE ' brand comments' END || ', 20 needed)' END
+         || CASE WHEN top.match IS NOT NULL THEN '. Audience match: ' || round((100 * top.match)::numeric, 0) || '%' WHEN tg.has_target THEN '. Audience not known' ELSE '' END || '.'`)}, '' ORDER BY top.rk) || '</ul>' FROM top, tg)
+         || CASE WHEN NOT (SELECT has_target FROM tg) THEN '<p>No target audience is set for this dashboard, so audience match is not in these scores. Set one under Brands.</p>' ELSE '' END END AS body
+FROM n, gap`,
         rationale: "A shortlist to act on: who already wins the conversation and has not been paid by us.",
       },
       {
@@ -1287,20 +1308,20 @@ ORDER BY score DESC LIMIT 15`,
       {
         type: "table", w: 12, h: 7,
         title: "Who drives each theme",
-        subtitle: `The top 10 creators in each of the eight largest themes, ranked by creator score (creators with 2+ posts in the theme; brand-owned accounts left out). Beside the score are its parts: performance in the theme, theme fit, buying signals, audience match, estimated cost and availability. ${SCORE_NOTE}.`,
+        subtitle: `The top 10 creators in each of the eight largest themes, ranked by creator score (creators with 2+ posts in the theme and at least 1% of the theme's engagements, so everyone listed carries some of it; brand-owned accounts left out). Beside the score are its parts: performance in the theme, theme fit, buying signals, audience match, estimated cost and availability. ${SCORE_NOTE}.`,
         when: N_THEMED,
         sql: `WITH ${CREATOR_SCORE}, ${LABEL_TAGS("sp")},
 big AS (SELECT theme, count(*) AS n FROM tags GROUP BY 1 HAVING count(*) >= ${THEME_MIN} ORDER BY 2 DESC LIMIT 8),
 c AS (
-  SELECT t.theme, t.username AS creator, t.platform AS platform, count(*)::int AS posts, sum(coalesce(t.views, 0)) AS views,
+  SELECT t.theme, t.username AS creator, t.platform AS platform, count(*)::int AS posts, sum(coalesce(t.views, 0)) AS views, sum(coalesce(t.engagement, 0)) AS eng,
          sum(t.eng_s) / NULLIF(sum(t.expected), 0) AS vs, string_agg(DISTINCT t.brand, ', ') AS brands
   FROM tags t JOIN big USING (theme) WHERE t.username IS NOT NULL AND NOT t.is_owned GROUP BY 1, 2, 3
-), tv AS (SELECT theme, sum(views) AS theme_views FROM c GROUP BY 1),
+), tv AS (SELECT theme, sum(views) AS theme_views, sum(eng) AS theme_eng FROM c GROUP BY 1),
 r AS (
   SELECT c.*, cs.score, cs.fit, cs.intent_k, cs.match, cs.fee, cs.avail, row_number() OVER (PARTITION BY c.theme ORDER BY cs.score DESC NULLS LAST, c.views DESC, c.creator) AS rk
-  FROM c LEFT JOIN cs ON cs.creator = c.creator AND cs.platform IS NOT DISTINCT FROM c.platform WHERE c.posts >= 2
+  FROM c JOIN tv USING (theme) LEFT JOIN cs ON cs.creator = c.creator AND cs.platform IS NOT DISTINCT FROM c.platform WHERE c.posts >= 2 AND c.eng >= 0.01 * tv.theme_eng
 )
-SELECT r.theme, r.creator, r.platform, r.posts AS "posts in theme", ${r0("100.0 * r.views / NULLIF(tv.theme_views, 0)")} AS "share of theme views %", ${r2("r.vs")} AS "engagement vs norm in theme",
+SELECT r.theme, r.creator, r.platform, r.posts AS "posts in theme", ${r0("100.0 * r.eng / NULLIF(tv.theme_eng, 0)")} AS "share of theme engagements %", ${r0("100.0 * r.views / NULLIF(tv.theme_views, 0)")} AS "share of theme views %", ${r2("r.vs")} AS "engagement vs norm in theme",
        ${r0("r.score")} AS "creator score", ${r0("100 * r.fit")} AS "theme fit %", ${r1("r.intent_k")} AS "intent per 1K", ${r0("100 * r.match")} AS "audience match %", ${r0("r.fee")} AS "est. fee per post $", r.avail AS availability, r.brands AS "posts about"
 FROM r JOIN big USING (theme) JOIN tv USING (theme) WHERE r.rk <= 10 ORDER BY big.n DESC, r.rk`,
         rationale: "A shortlist per conversation, with who they already work with.",
@@ -1358,14 +1379,14 @@ GROUP BY 1 HAVING NOT bool_or(is_paid) AND NOT bool_or(is_gifted) AND NOT bool_o
       {
         type: "table", w: 6, h: 6,
         title: "Who drives buying",
-        subtitle: "Creators of our content ranked by buying signals per 1,000 brand comments under their posts (20+ brand comments), against the rate across all tracked brands, as the brief asks: 1.0 is the category rate.",
+        subtitle: "Creators of our content ranked by buying signals per 1,000 brand comments under their posts, against the rate across all tracked brands, as the brief asks: 1.0 is the category rate. Only creators with 2+ posts and 30+ brand comments, so one lucky post cannot top the list.",
         when: N_BC,
         sql: `WITH pc AS (SELECT segment_id, post_id, count(*)::float AS n, count(*) FILTER (WHERE ${INTENT})::float AS intent FROM brand_comments WHERE brand = focal_brand() GROUP BY 1, 2),
 avg_rate AS MATERIALIZED (SELECT 1000.0 * count(*) FILTER (WHERE ${INTENT}) / NULLIF(count(*), 0) AS rate FROM brand_comments)
 SELECT p.username AS creator, p.platform AS platform, count(DISTINCT p.post_id)::int AS posts, sum(pc.n)::int AS "brand comments",
        ${r1("1000.0 * sum(pc.intent) / sum(pc.n)")} AS "intent per 1K", ${r1("(1000.0 * sum(pc.intent) / sum(pc.n)) / NULLIF((SELECT rate FROM avg_rate), 0)")} AS "times the category rate"
 FROM posts p JOIN pc ON pc.segment_id = p.segment_id AND pc.post_id = p.post_id
-WHERE p.brand = focal_brand() AND p.username IS NOT NULL AND NOT p.is_owned GROUP BY 1, 2 HAVING sum(pc.n) >= 20 AND sum(pc.intent) > 0 ORDER BY 5 DESC LIMIT 12`,
+WHERE p.brand = focal_brand() AND p.username IS NOT NULL AND NOT p.is_owned GROUP BY 1, 2 HAVING count(DISTINCT p.post_id) >= 2 AND sum(pc.n) >= 30 AND sum(pc.intent) > 0 ORDER BY 5 DESC LIMIT 12`,
         sample: OUR_BC,
         rationale: "Reach is easy to buy. These creators move people toward a purchase.",
       },
@@ -1435,7 +1456,7 @@ FROM t JOIN top USING (creator) ORDER BY (t.brands LIKE '%' || focal_brand() || 
       {
         type: "table", w: 6, h: 5,
         title: "Rising creators",
-        subtitle: `Creators of our content whose views grew, with engagement at 1.5 times the norm or more now. Views are counts. ${VERSUS}.`,
+        subtitle: `Creators of our content whose views grew, with engagement at 1.5 times the norm or more now. Only creators who also posted about us in the period before: someone with nothing before is new, not rising. Views are counts. ${VERSUS}.`,
         when: N_HISTORY,
         sql: `WITH ${BOUNDS}, ${WINDOW_POSTS}, ${SCORED("w")},
 c AS (
@@ -1444,7 +1465,7 @@ c AS (
   FROM sp WHERE brand = focal_brand() AND username IS NOT NULL AND NOT is_owned GROUP BY 1, 2
 )
 SELECT c.creator, c.platform, c.posts, c.views_now::bigint AS "views now", c.views_before::bigint AS "views before", ${r2("c.vs")} AS "engagement vs norm"
-FROM c WHERE c.posts > 0 AND c.views_now > c.views_before AND c.vs >= 1.5 ORDER BY c.views_now - c.views_before DESC LIMIT 12`,
+FROM c WHERE c.posts > 0 AND c.views_before > 0 AND c.views_now > c.views_before AND c.vs >= 1.5 ORDER BY c.views_now - c.views_before DESC LIMIT 12`,
         rationale: "Worth a conversation before their price catches up.",
       },
       {

@@ -340,7 +340,7 @@ export function Workspace({ dashboard }: { dashboard: DashboardRecord }) {
           <label htmlFor="dashboard-name" className="title-edit__pencil" title="Rename" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 20h4l10-10-4-4L4 16v4z" /><path d="M12.5 7.5l4 4" /></svg>
           </label>
-          <span className="im-text-description" style={{ whiteSpace: "nowrap" }}>
+          <span className="im-text-description hdr-saved" style={{ whiteSpace: "nowrap" }}>
             {dirty ? <span className="im-badge im-badge-warning">Unsaved changes</span> : <span className="im-badge im-badge-success">Saved {new Date(savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>}
           </span>
           {ws.brands.length > 0 && (
@@ -357,7 +357,7 @@ export function Workspace({ dashboard }: { dashboard: DashboardRecord }) {
       }
       actions={
         <>
-          <span className="row" style={{ gap: "0.15rem", marginRight: "0.25rem" }}>
+          <span className="row hdr-undo" style={{ gap: "0.15rem", marginRight: "0.25rem" }}>
             <button className="im-btn im-btn-ghost im-btn-icon" onClick={undo} disabled={history.past === 0} aria-label="Undo" title="Undo (Ctrl+Z)">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M9 14L4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 0 10h-4" /></svg>
             </button>
@@ -365,8 +365,8 @@ export function Workspace({ dashboard }: { dashboard: DashboardRecord }) {
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M15 14l5-5-5-5" /><path d="M20 9H9a5 5 0 0 0 0 10h4" /></svg>
             </button>
           </span>
-          <button className="im-btn im-btn-secondary" onClick={() => setBrandDraft(currentScope)} title="Choose the company and competitors this dashboard shows">Brands</button>
-          <button className="im-btn im-btn-secondary" onClick={() => setAdding(true)}>+ Add element</button>
+          <button className={`im-btn im-btn-secondary ${ws.brands.length > 0 ? "hdr-brands" : ""}`} onClick={() => setBrandDraft(currentScope)} title="Choose the company and competitors this dashboard shows">Brands</button>
+          <button className="im-btn im-btn-secondary" onClick={() => setAdding(true)}><span>+ Add<span className="hdr-long"> element</span></span></button>
           <Link className="im-btn im-btn-secondary" href={`/dashboard/${dashboard.id}/reports?market=${encodeURIComponent(period.market ?? "")}`} title="Month-by-month reports and the month in review">Reports</Link>
           <span className="menu">
             <button className="im-btn im-btn-secondary" onClick={() => setExportOpen((v) => !v)} aria-haspopup="menu" aria-expanded={exportOpen}>Export</button>
@@ -378,7 +378,7 @@ export function Workspace({ dashboard }: { dashboard: DashboardRecord }) {
               </span>
             )}
           </span>
-          {!readOnly && <button className={`im-btn ${admin ? "im-btn-primary" : "im-btn-secondary"}`} aria-pressed={admin} onClick={toggleAdmin} title="Leave notes on the boxes and export them for Claude">Admin mode{admin ? ": on" : ""}</button>}
+          {!readOnly && <button className={`im-btn ${admin ? "im-btn-primary" : "im-btn-secondary"}`} aria-pressed={admin} onClick={toggleAdmin} title="Leave notes on the boxes and export them for Claude"><span>Admin<span className="hdr-long"> mode</span>{admin ? ": on" : ""}</span></button>}
           <button className="im-btn im-btn-secondary" onClick={() => setSharing(true)} title="A link that opens this view and can change nothing">Share</button>
           <button className="im-btn im-btn-primary" onClick={() => void save()} disabled={saving || !dirty}>{saving ? "Saving…" : "Save"}</button>
         </>
