@@ -1,6 +1,6 @@
 # Admin mode: comment on boxes, export for Claude
 
-Status: plan only. Nothing is built.
+Status: plan only. Nothing is built. The owner answered twelve questions on 7 December 2026; the answers are folded in below and listed at the end.
 
 ## What it is for
 
@@ -12,6 +12,7 @@ A new dashboard has good boxes and bad ones. An admin walks through it, leaves a
 2. **With it on, every box gets a comment strip under its title.** This covers charts, tables, answer boxes, text boxes and section headers. The strip has:
    - a verdict: Keep, Edit, Remove, or none
    - a free text note ("the list recommends tiny creators, add a reach floor")
+   - for an Edit or Remove on a template box, a required choice: fix the template, or this dashboard only. The note does not count as complete until one is picked. Keep notes and boxes added by hand do not ask.
    - saved as you type, with a small "Saved" mark
 3. **Boxes with a note show a coloured edge**, green for Keep, amber for Edit, red for Remove. So you can scroll and see what is left to review.
 4. **A bar at the top in admin mode** shows "7 of 61 boxes commented" and has three buttons:
@@ -21,14 +22,16 @@ A new dashboard has good boxes and bad ones. An admin walks through it, leaves a
 5. **You do not have to comment on every box.** Export works at any point and only includes the boxes you commented on.
 6. **After Claude has made the changes**, the admin ticks a note as done, or uses "Clear done notes". Done notes are left out of the next export.
 
-A box that shows on several tabs (The five answers, Brand lead, and so on) is one box. Its note shows wherever the box shows.
+A box that shows on several tabs (The five answers, Brand lead, and so on) is one box with one note, shared by all admins and edited in place. Its note shows wherever the box shows. Each tab also takes its own note, for things like "Brand lead should open on a different box". Section headers take notes like any box, so "add a box on price here" goes on the section it belongs in.
+
+Admin mode works on the main dashboard page only. The monthly report, the worked example and the creator pages are left for later.
 
 ## What the export file contains
 
 One file, named like `venus-hair-removal-comments-2026-12-07.md`.
 
 **At the top, once:**
-- a short instruction to Claude: what this file is, the repository, and the rule for where to make each change (see "How Claude applies it")
+- a short instruction to Claude: what this file is, the repository, and to plan first. Claude says in plain words what it will change for each box and waits for "build it" before changing anything.
 - dashboard name, dashboard ID, and its address on the site
 - which template it was made from and that template's version
 - the category, our brand and the competitors
@@ -36,7 +39,11 @@ One file, named like `venus-hair-removal-comments-2026-12-07.md`.
 - the note on the whole dashboard, if any
 - counts: how many Keep, Edit, Remove
 
-**Then one block per commented box:**
+**Then a short list, "Do not change these":** one line for each box marked Keep.
+
+**Then the tab notes**, each with the tab's name and the boxes it shows.
+
+**Then one block per box marked Edit or Remove, or with a note and no verdict:**
 - verdict and the admin's note, word for word
 - the box title as shown, and its name in the template (the name code looks boxes up by, which stays the same across categories)
 - the box ID inside this dashboard
@@ -78,7 +85,7 @@ The file tells Claude which of two routes to take for each box:
 - **Template box:** change the template in `src/lib/tom8.ts`. Every new dashboard gets the fix. Existing dashboards get the "template has moved on" notice and pick it up with one click. This is the right route for most notes, because a bad box in one dashboard is bad in all of them.
 - **Box added by hand, or a note marked "this dashboard only":** change that one dashboard through the site's own dashboard address, using the dashboard ID and box ID.
 
-Each note has a small "this dashboard only" tick for the second case.
+The admin picks the route on every Edit or Remove note for a template box. There is no default.
 
 ## How it is stored
 
@@ -109,9 +116,17 @@ The site has no sign-in. So in the first version, anyone who can open the site c
 - Screenshots in the export. The shown numbers are included as text instead.
 - Real admin accounts.
 
-## Decisions for the owner, with my recommendation
+## The owner's answers, 7 December 2026
 
-1. **Verdict buttons as well as free text?** Recommended: yes. Keep, Edit, Remove matches how you described the work, and it lets the export open with a clear to-do list.
-2. **Default route for a fix: the template, or this one dashboard?** Recommended: the template, with a per-note tick for "this dashboard only".
-3. **Who can use admin mode?** Recommended: anyone with site access for now. A separate admin passcode is a small later addition if clients get the site passcode.
-4. **Include what each box showed?** Recommended: yes, capped at 10 rows per box. The file gets longer, but notes about wrong numbers need the numbers.
+1. What a fix changes: asked on every note. No default.
+2. Verdicts: Keep, Edit, Remove, plus the free text note.
+3. Who can use admin mode: anyone who can open the site. Each person types their name once.
+4. Shown data in the export: the first 10 rows, or the headline and text of an answer box.
+5. Notes per box: one shared note, edited in place. The last editor's name is stored.
+6. Things that are missing: one note for the whole dashboard, and section headers take notes.
+7. After the fix: the admin ticks notes done. Done notes drop out of the next export and can be cleared.
+8. Getting the export out: Download and Copy.
+9. Tabs: a box has one note across all tabs, and each tab takes its own note.
+10. Where it works: the main dashboard page only.
+11. Keep boxes: exported as a short "Do not change these" list.
+12. Instruction to Claude: plan first, then wait for "build it".
