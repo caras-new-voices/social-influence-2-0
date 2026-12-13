@@ -18,8 +18,12 @@ export async function getCoverage(market?: string): Promise<Coverage> {
            greatest((SELECT max(published_at) FROM posts_all), (SELECT max(published_at) FROM comments_all)) AS last,
            (SELECT count(*)::int FROM posts_all) AS posts, (SELECT count(*)::int FROM comments_all) AS comments`, [], win);
   // Imports feed the live industry only; the other industries are fixed snapshots.
-  const live = getWorkspace().industry?.live !== false;
-  const [imp] = live ? await db.query<{ covered_to: string | null }>(`SELECT max(covers_to)::text AS covered_to FROM imports WHERE status = 'done'`) : [{ covered_to: null }];
+  // An import counts for the industry it loaded; imports with no recorded industry (the seed, older drops) count for the live one.
+  const ind = getWorkspace().industry;
+  const live = ind?.live !== false;
+  const [imp] = live
+    ? await db.query<{ covered_to: string | null }>(`SELECT max(covers_to)::text AS covered_to FROM imports WHERE status = 'done' AND (industry IS NULL OR industry = $1)`, [ind?.id ?? null])
+    : [{ covered_to: null }];
   const rows = await readScoped<{ month: string; posts: number; comments: number }>(`
     SELECT m.month, coalesce(p.n, 0)::int AS posts, coalesce(c.n, 0)::int AS comments FROM
       (SELECT DISTINCT to_char(date_trunc('month', published_at), 'YYYY-MM') AS month FROM posts_all WHERE published_at IS NOT NULL

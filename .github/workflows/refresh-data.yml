@@ -1,0 +1,38 @@
+name: Refresh dashboard data
+
+# Loads the newest IMAI export from the shared Drive folder into the live site.
+# Runs on the 5th of every month and on demand (Actions tab → Run workflow).
+on:
+  schedule:
+    - cron: "17 6 5 * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Load the newest export even if it was loaded before"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Only report what would be loaded"
+        type: boolean
+        default: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas google-auth requests
+      - name: Fetch, normalise and send
+        env:
+          GDRIVE_SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
+          DRIVE_FOLDER_ID: ${{ vars.DRIVE_FOLDER_ID }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          IMPORT_TOKEN: ${{ secrets.IMPORT_TOKEN }}
+        run: |
+          python3 -I scripts/refresh_from_drive.py \
+            ${{ inputs.force == true && '--force' || '' }} \
+            ${{ inputs.dry_run == true && '--dry-run' || '' }}

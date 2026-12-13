@@ -315,6 +315,8 @@ ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS usage jsonb;
 ALTER TABLE imports ADD COLUMN IF NOT EXISTS influencers_updated integer NOT NULL DEFAULT 0;
 ALTER TABLE imports ADD COLUMN IF NOT EXISTS segments_upserted integer NOT NULL DEFAULT 0;
 ALTER TABLE imports ADD COLUMN IF NOT EXISTS finished_at timestamptz;
+ALTER TABLE imports ADD COLUMN IF NOT EXISTS industry text;
+UPDATE imports SET industry = substring(source from '^export: ([a-z0-9-]+)') WHERE industry IS NULL AND source LIKE 'export: %';
 CREATE INDEX IF NOT EXISTS period_events_kind_idx ON period_events (kind, period_start);
 CREATE INDEX IF NOT EXISTS imports_received_idx ON imports (received_at DESC);
 ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS session_id text;

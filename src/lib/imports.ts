@@ -47,6 +47,7 @@ export type ImportRecord = {
   segments_upserted: number;
   status: string;
   notes: string | null;
+  industry?: string | null;
 };
 
 export interface ImportResult {
@@ -210,6 +211,14 @@ async function markFuller(db: Awaited<ReturnType<typeof getDb>>, source: string,
   );
 }
 
+/** The industry the touched segments belong to (one id, or null when the batch touched none or several). */
+async function industryOf(db: Awaited<ReturnType<typeof getDb>>, segmentIds: Iterable<number>): Promise<string | null> {
+  const ids = [...new Set(segmentIds)].filter((n) => Number.isFinite(n));
+  if (!ids.length) return null;
+  const rows = await db.query<{ industry: string | null }>(`SELECT DISTINCT industry FROM segments_raw WHERE id = ANY($1::int[]) AND industry IS NOT NULL`, [ids]);
+  return rows.length === 1 ? rows[0].industry : null;
+}
+
 export async function importBatch(input: ImportInput): Promise<ImportResult> {
   await ensureReady();
   const db = await getDb();
@@ -257,10 +266,12 @@ export async function importBatch(input: ImportInput): Promise<ImportResult> {
       `segments ${segs.added + segs.updated}, posts +${posts.added}/~${posts.updated}, comments +${comments.added}/~${comments.updated}, influencers +${infl.added}/~${infl.updated}`,
       skipped ? `${skipped} rows skipped (missing key columns)` : "",
     ].filter(Boolean).join("; ");
+    // Which industry the import belongs to, so its covers_to only counts for that industry's coverage.
+    const industry = await industryOf(db, [...(input.segments ?? []).map((r) => Number(r.id)), ...[...(input.posts ?? []), ...(input.comments ?? [])].map((r) => Number(r.segment_id))]);
     await db.query(
       `UPDATE imports SET status = 'done', finished_at = now(), posts_added = $2, posts_updated = $3, comments_added = $4, comments_updated = $5,
-         influencers_added = $6, influencers_updated = $7, segments_upserted = $8, notes = $9 WHERE id = $1`,
-      [importId, posts.added, posts.updated, comments.added, comments.updated, infl.added, infl.updated, segs.added + segs.updated, notes],
+         influencers_added = $6, influencers_updated = $7, segments_upserted = $8, notes = $9, industry = coalesce($10, industry) WHERE id = $1`,
+      [importId, posts.added, posts.updated, comments.added, comments.updated, infl.added, infl.updated, segs.added + segs.updated, notes, industry],
     );
   } catch (e) {
     await db
@@ -300,19 +311,28 @@ export async function importLarge(source: string, feed: (push: (table: DatasetTa
   try {
     const brandRows = await db.query<{ id: number; brand: string }>(`SELECT id, brand FROM segments`);
     const brands = new Map(brandRows.map((b) => [Number(b.id), b.brand]));
+    const touched = new Set<number>();
     await feed(async (table, rows) => {
-      if (table === "posts" || table === "comments") await markFuller(db, source, rows.map((r) => Number(r.segment_id)));
+      if (table === "posts" || table === "comments") {
+        for (const r of rows) touched.add(Number(r.segment_id));
+        await markFuller(db, source, rows.map((r) => Number(r.segment_id)));
+      }
       const c = await upsert(table, rows, brands);
       total[table].added += c.added; total[table].updated += c.updated; total[table].skipped += c.skipped;
     });
     const { segments: segs, posts, comments, influencers: infl } = total;
     const skipped = posts.skipped + comments.skipped + infl.skipped + segs.skipped;
     const notes = [`segments ${segs.added + segs.updated}, posts +${posts.added}/~${posts.updated}, comments +${comments.added}/~${comments.updated}, influencers +${infl.added}/~${infl.updated}`, skipped ? `${skipped} rows skipped (missing key columns)` : ""].filter(Boolean).join("; ");
-    const [range] = await db.query<{ a: string | null; b: string | null }>(`SELECT min(published_at)::date::text AS a, max(published_at)::date::text AS b FROM posts_raw`);
+    const industry = await industryOf(db, touched);
+    const ids = [...touched].filter((n) => Number.isFinite(n));
+    const [range] = await db.query<{ a: string | null; b: string | null }>(
+      `SELECT min(published_at)::date::text AS a, max(published_at)::date::text AS b FROM posts_raw WHERE $1::int[] IS NULL OR segment_id = ANY($1::int[])`,
+      [ids.length ? ids : null],
+    );
     await db.query(
       `UPDATE imports SET status = 'done', finished_at = now(), covers_from = $10, covers_to = $11, posts_added = $2, posts_updated = $3, comments_added = $4, comments_updated = $5,
-         influencers_added = $6, influencers_updated = $7, segments_upserted = $8, notes = $9 WHERE id = $1`,
-      [importId, posts.added, posts.updated, comments.added, comments.updated, infl.added, infl.updated, segs.added + segs.updated, notes, range?.a ?? null, range?.b ?? null],
+         influencers_added = $6, influencers_updated = $7, segments_upserted = $8, notes = $9, industry = coalesce($12, industry) WHERE id = $1`,
+      [importId, posts.added, posts.updated, comments.added, comments.updated, infl.added, infl.updated, segs.added + segs.updated, notes, range?.a ?? null, range?.b ?? null, industry],
     );
     log(notes);
   } catch (e) {
@@ -329,7 +349,7 @@ export async function importLarge(source: string, feed: (push: (table: DatasetTa
 }
 
 const IMPORT_SELECT = `SELECT id::int AS id, received_at, finished_at, source, covers_from::text AS covers_from, covers_to::text AS covers_to,
-  posts_added, posts_updated, comments_added, comments_updated, influencers_added, influencers_updated, segments_upserted, status, notes FROM imports`;
+  posts_added, posts_updated, comments_added, comments_updated, influencers_added, influencers_updated, segments_upserted, status, notes, industry FROM imports`;
 
 export async function listImports(limit = 20): Promise<ImportRecord[]> {
   await ensureReady();

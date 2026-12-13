@@ -130,3 +130,29 @@ Loading is idempotent: posts and comments are upserted on `(segment_id, post_id)
 | `month_missing` | the daily cron (`vercel.json`, `/api/cron/coverage`) found last calendar month still incomplete |
 
 Events drive the header bell, the "July 2026 data is in" banner on dashboards and the analyst's "summarise what changed" nudge (read state per browser), plus the optional webhook.
+
+Each import records the industry its rows belong to (`imports.industry`); the coverage of an industry only counts that industry's imports, so a drop for one industry never marks another's months complete.
+
+## Monthly refresh
+
+The raw IMAI CSV exports are too big for `POST /api/imports` in one go, so two scripts sit between the export and the site:
+
+```bash
+# normalise the CSVs, then send them in pieces under 3.5 MB (segments, posts, comments, influencers)
+python3 -I scripts/build_seed.py /path/to/csvs /path/to/normalised
+IMPORT_TOKEN=... python3 -I scripts/send_seed_pieces.py /path/to/normalised --base https://social-influence-2-0.vercel.app \
+  --source "imai export 2026-11-12" --from 2025-10-01 --to 2026-09-30
+```
+
+`scripts/send_seed_pieces.py` marks every piece but the last `more: true`, so the site labels the new posts and announces the new months once, at the end. Sending the same export twice changes nothing.
+
+`.github/workflows/refresh-data.yml` runs that end to end on the 5th of each month (and from the Actions tab, with `force` and `dry_run` switches) through `scripts/refresh_from_drive.py`: it lists the shared Drive folder, picks the newest subfolder that holds all four CSV kinds (file names containing `segments`, `posts`, `comments`, `influencers`), skips it when `GET /api/imports` already lists that export (source `drive:<posts file id>`), downloads, normalises and sends. It needs:
+
+| Where | Name | Value |
+|---|---|---|
+| GitHub secret | `GDRIVE_SA_JSON` | JSON key of a Google service account; share the Drive folder with its email as Viewer |
+| GitHub secret | `IMPORT_TOKEN` | same value as the Vercel env var `IMPORT_TOKEN` (`/api/imports` is open when the site has none) |
+| GitHub variable | `DRIVE_FOLDER_ID` | id of the shared Drive folder (the part of its URL after `folders/`) |
+| GitHub variable | `SITE_URL` | `https://social-influence-2-0.vercel.app` |
+
+Each month: drop the four CSVs into a new dated subfolder of that Drive folder before the 5th, or run the workflow by hand after dropping them. The run log says which folder it loaded and what the site reported. Comments are collected later than posts, so the newest month or two in an export have fewer comments than they will in the next one; `month_revised` events cover that when the next export lands.
