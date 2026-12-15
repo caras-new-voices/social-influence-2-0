@@ -287,13 +287,14 @@ export function Workspace({ dashboard }: { dashboard: DashboardRecord }) {
     [commit],
   );
 
-  const save = async () => {
+  /** Saves the dashboard. `list` is the boxes to save when they were changed in the same step and the state has not caught up yet. */
+  const save = async (list?: WidgetSpec[]) => {
     setSaving(true);
     try {
       const r = await fetch(`/api/dashboards/${dashboard.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, widgets }),
+        body: JSON.stringify({ name, widgets: list ?? widgets }),
       });
       const j = (await r.json()) as { dashboard?: DashboardRecord; error?: string };
       if (!r.ok) throw new Error(j.error ?? "Save failed");
@@ -469,7 +470,7 @@ export function Workspace({ dashboard }: { dashboard: DashboardRecord }) {
           initial={editing}
           dashboardId={dashboard.id}
           onClose={() => setEditing(null)}
-          onSave={(w) => { mutate((ws) => ws.map((x) => (x.id === w.id ? w : x))); setEditing(null); toast("Element updated"); }}
+          onSave={(w) => { mutate((ws) => ws.map((x) => (x.id === w.id ? w : x))); setEditing(null); void save(widgetsRef.current); }}
         />
       )}
       {brandDraft && (

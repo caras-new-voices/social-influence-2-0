@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { effectiveWindow, addDays, ISO_DATE, type WidgetPeriod } from "@/lib/period";
 import { usePeriod } from "./PeriodContext";
 import type { Row } from "@/lib/chart-data";
@@ -15,6 +15,9 @@ async function runSql(sql: string, win?: { start?: string; end?: string }): Prom
   return { rows: j.rows ?? [] };
 }
 
+/** One message of the conversation about a query. */
+interface AssistMessage { role: "user" | "assistant"; text: string; usage?: UsageLine; error?: boolean; outOfTokens?: boolean; change?: { before: string; after: string; note: string; undone?: boolean } }
+
 export function WidgetEditor({ initial, dashboardId, onSave, onClose }: { initial: WidgetSpec; dashboardId?: string; onSave: (w: WidgetSpec) => void; onClose: () => void }) {
   const [spec, setSpec] = useState<WidgetSpec>(initial);
   const period = usePeriod();
@@ -23,39 +26,52 @@ export function WidgetEditor({ initial, dashboardId, onSave, onClose }: { initia
   const win = useMemo(() => ({ start: winStart, end: winEnd }), [winStart, winEnd]);
   const [result, setResult] = useState<{ rows: Row[]; error?: string }>({ rows: [] });
   const [running, setRunning] = useState(false);
+  // The conversation about this query. An answer that changed the query keeps the query it replaced, so it can be undone.
   const [assistRequest, setAssistRequest] = useState("");
-  const [assistBusy, setAssistBusy] = useState<"explain" | "modify" | null>(null);
-  const [assistOut, setAssistOut] = useState<{ kind: "explain" | "modify" | "error"; text: string; usage?: UsageLine; outOfTokens?: boolean } | null>(null);
-  const [previousSql, setPreviousSql] = useState<string | null>(null);
+  const [assistBusy, setAssistBusy] = useState<"explain" | "chat" | null>(null);
+  const [thread, setThread] = useState<AssistMessage[]>([]);
+  const threadEnd = useRef<HTMLDivElement>(null);
+  useEffect(() => { threadEnd.current?.scrollIntoView({ block: "nearest" }); }, [thread, assistBusy]);
 
-  const assist = async (mode: "explain" | "modify") => {
-    if (!spec.sql || assistBusy) return;
+  const assist = async (mode: "explain" | "chat") => {
+    const request = mode === "explain" ? "Explain this query" : assistRequest.trim();
+    if (!spec.sql || assistBusy || !request) return;
+    const sqlBefore = spec.sql;
+    const history = thread.filter((m) => !m.error).map((m) => ({ role: m.role, text: m.text }));
     setAssistBusy(mode);
-    setAssistOut(null);
+    setThread((t) => [...t, { role: "user", text: request }]);
+    if (mode === "chat") setAssistRequest("");
     try {
       const r = await fetch("/api/sql-assist", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, sql: spec.sql, request: assistRequest, dashboardId, widget: { title: spec.title, type: spec.type, x: spec.x, y: spec.y, series: spec.series } }),
+        body: JSON.stringify({ mode, sql: sqlBefore, request, history, dashboardId, widget: { title: spec.title, type: spec.type, x: spec.x, y: spec.y, series: spec.series } }),
       });
-      const j = (await r.json()) as { error?: string; usage?: UsageLine; explanation?: string; sql?: string; summary?: string; columns?: string[]; rowCount?: number; warning?: string };
+      const j = (await r.json()) as { error?: string; usage?: UsageLine; explanation?: string; reply?: string; sql?: string; columns?: string[]; rowCount?: number; warning?: string };
       if (!r.ok) throw new Error(j.error ?? "The assistant failed");
       if (j.usage) announceUsage(j.usage.balance);
-      if (mode === "explain") {
-        setAssistOut({ kind: "explain", text: j.explanation ?? "", usage: j.usage });
-      } else if (j.sql) {
-        setPreviousSql(spec.sql);
-        set("sql", j.sql);
-        setAssistRequest("");
-        setAssistOut({ kind: "modify", text: `${j.summary ?? "Query updated."} ${j.rowCount ?? 0} rows, columns: ${(j.columns ?? []).join(", ")}.${j.warning ? ` ${j.warning}` : ""}`, usage: j.usage });
-        setResult(await runSql(j.sql, win));
+      if (mode === "explain" || !j.sql) {
+        setThread((t) => [...t, { role: "assistant", text: (mode === "explain" ? j.explanation : j.reply) ?? "", usage: j.usage }]);
+      } else {
+        const next = j.sql;
+        set("sql", next);
+        setThread((t) => [...t, { role: "assistant", text: j.reply ?? "Query updated.", usage: j.usage, change: { before: sqlBefore, after: next, note: `${j.rowCount ?? 0} rows · columns: ${(j.columns ?? []).join(", ")}${j.warning ? `. ${j.warning}` : ""}` } }]);
+        setResult(await runSql(next, win));
       }
     } catch (e) {
       const message = (e as Error).message;
-      setAssistOut({ kind: "error", text: message, outOfTokens: message === OUT_OF_TOKENS_MESSAGE });
+      setThread((t) => [...t, { role: "assistant", text: message, error: true, outOfTokens: message === OUT_OF_TOKENS_MESSAGE }]);
     } finally {
       setAssistBusy(null);
     }
+  };
+  /** Puts back the query an answer replaced. */
+  const undoChange = (index: number) => {
+    const before = thread[index]?.change?.before;
+    if (before === undefined) return;
+    set("sql", before);
+    setThread((t) => t.map((m, i) => (i === index && m.change ? { ...m, change: { ...m.change, undone: true } } : m)));
+    void runSql(before, win).then(setResult);
   };
   const set = <K extends keyof WidgetSpec>(k: K, v: WidgetSpec[K]) => setSpec((s) => ({ ...s, [k]: v === "" ? undefined : v }));
   const rows = result.rows;
@@ -143,39 +159,52 @@ export function WidgetEditor({ initial, dashboardId, onSave, onClose }: { initia
               </label>
               <div className="row">
                 <button className="im-btn im-btn-secondary im-btn-sm" onClick={() => void run()} disabled={running}>{running ? "Running…" : "Run query"}</button>
+                <button className="im-btn im-btn-light im-btn-sm" onClick={() => void assist("explain")} disabled={!!assistBusy || !spec.sql} title="A plain-language explanation of what this query reads and returns">
+                  {assistBusy === "explain" ? "Explaining…" : "✦ Explain with AI"}
+                </button>
                 <span className="im-text-description">{rows.length ? `${rows.length} rows · columns: ${columns.join(", ")}` : ""}</span>
                 {err && <span className="im-badge im-badge-error">{err}</span>}
               </div>
               <div className="assist">
                 <div className="assist__head">
                   <span className="sidebar__mark" style={{ width: 22, height: 22, fontSize: 10, borderRadius: 6 }}>AI</span>
-                  <b>Query assistant</b>
-                  <button className="im-btn im-btn-light im-btn-sm" style={{ marginLeft: "auto" }} onClick={() => void assist("explain")} disabled={!!assistBusy || !spec.sql}>
-                    {assistBusy === "explain" ? "Explaining…" : "Explain this query"}
-                  </button>
+                  <b>Chat about this query</b>
+                  <span className="im-text-description">Ask what it does, or say what to change. A change lands in the SQL box above and in the preview below.</span>
                 </div>
+                {(thread.length > 0 || assistBusy) && (
+                  <div className="assist__thread" role="log" aria-label="Conversation about this query">
+                    {thread.map((m, i) => (
+                      <div key={i} className={`assist__msg assist__msg--${m.role} ${m.error && !m.outOfTokens ? "assist__msg--error" : ""}`}>
+                        {m.outOfTokens ? <OutOfTokensCard message={m.text} /> : m.role === "assistant" && !m.error ? <Markdown text={m.text} /> : <p>{m.text}</p>}
+                        {m.change && (
+                          <div className="assist__change">
+                            <span className={`im-badge ${m.change.undone ? "" : "im-badge-success"}`}>{m.change.undone ? "Change undone" : "Query updated"}</span>
+                            <span className="im-text-description">{m.change.note}</span>
+                            {!m.change.undone && <button className="im-btn im-btn-ghost im-btn-sm" onClick={() => undoChange(i)} disabled={!!assistBusy}>Undo this change</button>}
+                          </div>
+                        )}
+                        {m.usage && <UsageNote usage={m.usage} />}
+                      </div>
+                    ))}
+                    {assistBusy && <div className="assist__msg assist__msg--assistant assist__msg--wait">{assistBusy === "explain" ? "Reading the query…" : "Thinking…"}</div>}
+                    <div ref={threadEnd} />
+                  </div>
+                )}
                 <div className="chat__input">
                   <input
                     className="im-input"
-                    placeholder="Describe a change, e.g. only TikTok, last three months, split by platform…"
+                    aria-label="Message to the query assistant"
+                    placeholder={thread.length ? "Reply, ask another question or describe another change…" : "For example: only TikTok, split by platform, why does it need 200 comments?"}
                     value={assistRequest}
                     onChange={(e) => setAssistRequest(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter") void assist("modify"); }}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void assist("chat"); } }}
                     disabled={!!assistBusy}
                   />
-                  <button className="im-btn im-btn-primary im-btn-sm" onClick={() => void assist("modify")} disabled={!!assistBusy || !assistRequest.trim() || !spec.sql}>
-                    {assistBusy === "modify" ? "Rewriting…" : "Apply change"}
+                  <button className="im-btn im-btn-primary im-btn-sm" onClick={() => void assist("chat")} disabled={!!assistBusy || !assistRequest.trim() || !spec.sql}>
+                    {assistBusy === "chat" ? "Working…" : "Send"}
                   </button>
                 </div>
-                {assistOut && (
-                  <div className={`assist__out ${assistOut.kind === "error" && !assistOut.outOfTokens ? "assist__out--error" : ""}`}>
-                    {assistOut.outOfTokens ? <OutOfTokensCard message={assistOut.text} /> : assistOut.kind === "explain" ? <Markdown text={assistOut.text} /> : <p>{assistOut.text}</p>}
-                    {assistOut.usage && <UsageNote usage={assistOut.usage} />}
-                    {assistOut.kind === "modify" && previousSql && (
-                      <button className="im-btn im-btn-ghost im-btn-sm" onClick={() => { set("sql", previousSql); setPreviousSql(null); setAssistOut(null); void runSql(previousSql, win).then(setResult); }}>Revert to previous query</button>
-                    )}
-                  </div>
-                )}
+                {thread.some((m) => m.change && !m.change.undone) && <span className="im-text-description">The query has changed. Press “Save to dashboard” to keep it, or Cancel to drop it.</span>}
               </div>
             </>
           )}
@@ -195,7 +224,7 @@ export function WidgetEditor({ initial, dashboardId, onSave, onClose }: { initia
         </div>
         <div className="modal__foot">
           <button className="im-btn im-btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="im-btn im-btn-primary" onClick={() => onSave(spec)} disabled={!spec.title.trim()}>Save changes</button>
+          <button className="im-btn im-btn-primary" onClick={() => onSave(spec)} disabled={!spec.title.trim() || !!assistBusy} title="Updates this element and saves the dashboard">Save to dashboard</button>
         </div>
       </div>
     </div>

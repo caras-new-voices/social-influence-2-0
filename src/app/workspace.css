@@ -571,3 +571,15 @@
 @media (max-width: 1416px) { .shell:not(.shell--collapsed) .hdr-undo, .shell:not(.shell--collapsed) .hdr-saved, .shell:not(.shell--collapsed) .title-edit__pencil { display: none; } }
 @media (max-width: 1040px) { .shell--collapsed .topbar .title-edit .scope-chip { max-width: 5rem; } }
 @media (max-width: 1216px) { .shell:not(.shell--collapsed) .topbar .title-edit .scope-chip { max-width: 5rem; } .shell:not(.shell--collapsed) .topbar { padding: 0 0.75rem; gap: 0.5rem; } .shell:not(.shell--collapsed) .topbar__actions { gap: 0.3rem; } }
+
+/* The conversation about a query in the element editor. */
+.assist__head { flex-wrap: wrap; }
+.assist__thread { display: flex; flex-direction: column; gap: 0.5rem; max-height: 20rem; overflow-y: auto; padding: 0.1rem; }
+.assist__msg { border-radius: 0.7rem; padding: 0.5rem 0.75rem; font-size: 13px; line-height: 1.5; max-width: 92%; overflow-wrap: anywhere; }
+.assist__msg p { margin: 0 0 0.4rem; } .assist__msg p:last-child { margin: 0; }
+.assist__msg ul { margin: 0.2rem 0; padding-left: 1.1rem; }
+.assist__msg--user { align-self: flex-end; background: var(--Primary-600); color: #fff; }
+.assist__msg--assistant { align-self: flex-start; background: var(--Base-00); border: 1px solid var(--Base-03); }
+.assist__msg--error { color: #b91c1c; border-color: #fecaca; background: var(--Semantic-Error_light); }
+.assist__msg--wait { color: var(--Base-06, #777); font-style: italic; }
+.assist__change { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px dashed var(--Base-03); }
