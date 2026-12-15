@@ -6,11 +6,13 @@ import { ensureReady } from "@/lib/schema";
 import { runForDashboard } from "@/lib/scope";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const Body = z.object({
-  mode: z.enum(["explain", "modify"]),
-  sql: z.string().min(1).max(12000),
+  mode: z.enum(["explain", "modify", "chat"]),
+  // As long as a box's query may be (WidgetSpecSchema): a shorter limit here refused the template's longest queries.
+  sql: z.string().min(1).max(20000),
+  history: z.array(z.object({ role: z.enum(["user", "assistant"]), text: z.string().max(8000) })).max(40).optional(),
   request: z.string().max(2000).optional(),
   dashboardId: z.string().optional(),
   widget: z.object({ title: z.string().optional(), type: z.string().optional(), x: z.string().optional(), y: z.string().optional(), series: z.string().optional() }).default({}),
