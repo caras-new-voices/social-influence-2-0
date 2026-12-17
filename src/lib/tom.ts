@@ -592,7 +592,7 @@ FROM t ORDER BY 5 ASC NULLS LAST`,
         title: "Who reaches our buyer",
         subtitle: `Creators of our content with audience data: where their audience is and who it is. ${COUNTRY_NOTE}.`,
         when: N_AUDIENCE,
-        sql: `SELECT i.username AS creator, i.network AS platform, i.followers::bigint AS followers,
+        sql: `SELECT coalesce(i.username, i.fullname) AS creator, i.network AS platform, i.followers::bigint AS followers,
        CASE WHEN ${COUNTRIES_KNOWN("i.audience_countries")} THEN i.audience_countries->0->>'name' ELSE 'not known' END AS "top audience country", CASE WHEN ${COUNTRIES_KNOWN("i.audience_countries")} THEN ${r0("100 * (i.audience_countries->0->>'weight')::float")} END AS "share %",
        ${r0("100 * i.audience_female")} AS "women %", count(p.post_id)::int AS "posts about us", coalesce(sum(p.engagement), 0)::bigint AS engagement
 FROM influencers i JOIN posts p ON p.segment_id = i.segment_id AND p.influencer_id = i.influencer_id

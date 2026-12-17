@@ -1381,14 +1381,14 @@ GROUP BY 1 HAVING NOT bool_or(is_paid) AND NOT bool_or(is_gifted) AND NOT bool_o
       {
         type: "table", w: 6, h: 6,
         title: "Who drives buying",
-        subtitle: "Creators of our content ranked by buying signals per 1,000 brand comments under their posts, against the rate across all tracked brands, as the brief asks: 1.0 is the category rate. Only creators with 2+ posts and 30+ brand comments, so one lucky post cannot top the list.",
+        subtitle: "Creators of our content ranked by buying signals per 1,000 brand comments under their posts, against the rate across all tracked brands, as the brief asks: 1.0 is the category rate. Only creators with 2+ posts and 20+ brand comments, so one lucky post cannot top the list.",
         when: N_BC,
         sql: `WITH pc AS (SELECT segment_id, post_id, count(*)::float AS n, count(*) FILTER (WHERE ${INTENT})::float AS intent FROM brand_comments WHERE brand = focal_brand() GROUP BY 1, 2),
 avg_rate AS MATERIALIZED (SELECT 1000.0 * count(*) FILTER (WHERE ${INTENT}) / NULLIF(count(*), 0) AS rate FROM brand_comments)
 SELECT p.username AS creator, p.platform AS platform, count(DISTINCT p.post_id)::int AS posts, sum(pc.n)::int AS "brand comments",
        ${r1("1000.0 * sum(pc.intent) / sum(pc.n)")} AS "intent per 1K", ${r1("(1000.0 * sum(pc.intent) / sum(pc.n)) / NULLIF((SELECT rate FROM avg_rate), 0)")} AS "times the category rate"
 FROM posts p JOIN pc ON pc.segment_id = p.segment_id AND pc.post_id = p.post_id
-WHERE p.brand = focal_brand() AND p.username IS NOT NULL AND NOT p.is_owned GROUP BY 1, 2 HAVING count(DISTINCT p.post_id) >= 2 AND sum(pc.n) >= 30 AND sum(pc.intent) > 0 ORDER BY 5 DESC LIMIT 12`,
+WHERE p.brand = focal_brand() AND p.username IS NOT NULL AND NOT p.is_owned GROUP BY 1, 2 HAVING count(DISTINCT p.post_id) >= 2 AND sum(pc.n) >= 20 AND sum(pc.intent) > 0 ORDER BY 5 DESC LIMIT 12`,
         sample: OUR_BC,
         rationale: "Reach is easy to buy. These creators move people toward a purchase.",
       },
@@ -1490,7 +1490,7 @@ FROM t ORDER BY 5 ASC NULLS LAST`,
         title: "Who reaches our buyer",
         subtitle: `Creators of our content with audience data: where their audience is and who it is. Only some creators have audience data. ${COUNTRY_NOTE}; the last column says how much of the audience the list covers.`,
         when: N_AUDIENCE,
-        sql: `SELECT i.username AS creator, i.network AS platform, i.followers::bigint AS followers,
+        sql: `SELECT coalesce(i.username, i.fullname) AS creator, i.network AS platform, i.followers::bigint AS followers,
        CASE WHEN ${COUNTRIES_KNOWN("i.audience_countries")} THEN i.audience_countries->0->>'name' ELSE 'not known' END AS "top audience country", CASE WHEN ${COUNTRIES_KNOWN("i.audience_countries")} THEN ${r0("100 * (i.audience_countries->0->>'weight')::float")} END AS "audience in that country %",
        ${r0("100 * i.audience_female")} AS "women %", count(p.post_id)::int AS "posts about us", coalesce(sum(p.engagement), 0)::bigint AS engagements,
        ${r0("100 * least(1, (SELECT coalesce(sum((cc.value ->> 'weight')::float), 0) FROM jsonb_array_elements(i.audience_countries) cc))")} AS "countries listed cover %"
