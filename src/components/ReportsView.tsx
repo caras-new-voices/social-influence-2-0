@@ -232,6 +232,7 @@ export function ReportsView({ dashboard, initial, initialMarket }: { dashboard: 
       actions={
         <>
           <button className="im-btn im-btn-secondary" onClick={() => window.print()} disabled={!current}>Export PDF</button>
+          {current && <Link className="im-btn im-btn-secondary" href={`/dashboard/${dashboard.id}/pricing?period=${current.month}&market=${encodeURIComponent(market)}`} title="Internal: what this month's comments cost and what analysing its images and video would cost">Cost estimate</Link>}
           {current && (
             <Link className="im-btn im-btn-primary" href={onDashboard(current.month)}>Open {formatMonth(current.month, false)} on the dashboard</Link>
           )}

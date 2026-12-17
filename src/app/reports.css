@@ -57,3 +57,21 @@
 .rep__loopin { flex: 1 1 260px; max-width: 420px; }
 .rep__looppaid { display: inline-flex; gap: 0.3rem; align-items: center; font-size: 13px; }
 .rep__acted .rep__looplines { margin: 0.2rem 0 0.3rem; color: var(--im-text-secondary, inherit); }
+
+/* The internal cost estimate of a report (PricingView.tsx). */
+.pricing { padding: 1.25rem 1.5rem 3rem; max-width: 1100px; display: flex; flex-direction: column; gap: 1.5rem; }
+.pricing .ds__section { display: flex; flex-direction: column; gap: 0.6rem; }
+.pricing__top { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 0.75rem; }
+.pricing__top .im-card { display: flex; flex-direction: column; gap: 0.3rem; }
+.pricing__top b { font-size: 26px; font-variant-numeric: tabular-nums; }
+.pricing__total { border-color: var(--Primary-600); background: var(--Primary-50); }
+.pricing__total b { font-size: 34px; color: var(--Primary-950); }
+.pricing__tbl { font-size: 13px; }
+.pricing__tbl td { max-width: none; white-space: normal; padding: 0.55rem 0.75rem; vertical-align: middle; }
+.pricing__tbl th { padding: 0.5rem 0.75rem; }
+.pricing__len { display: flex; align-items: center; gap: 0.5rem; }
+.pricing__len input { width: 5.5rem; height: 1.9rem; font-size: 13px; text-align: right; }
+.pricing__sum td { background: var(--Base-02); }
+.pricing .method__limits { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.4rem; font-size: 13.5px; line-height: 1.5; }
+@media (max-width: 900px) { .pricing__top { grid-template-columns: 1fr; } }
+@media print { .pricing__len input { border: 0; width: 3.5rem; padding: 0; } }
