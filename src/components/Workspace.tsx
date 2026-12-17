@@ -376,6 +376,7 @@ export function Workspace({ dashboard }: { dashboard: DashboardRecord }) {
                 <Link role="menuitem" href={`/dashboard/${dashboard.id}/example${linkQuery()}`}>The worked example, as a document</Link>
                 <button role="menuitem" onClick={() => window.print()}>Print this view or save it as a PDF</button>
                 <a role="menuitem" href={`/api/dashboards/${dashboard.id}/export${linkQuery()}`}>Every table, as a spreadsheet (CSV)</a>
+                <Link role="menuitem" href={`/dashboard/${dashboard.id}/pricing${linkQuery()}`}>Cost estimate for this report (internal)</Link>
               </span>
             )}
           </span>
