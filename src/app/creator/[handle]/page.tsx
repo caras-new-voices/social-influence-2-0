@@ -116,6 +116,11 @@ async function render(handle: string, sp: { platform?: string; id?: string; from
                 {p.audience_countries && p.audience_countries.length > 0 && (
                   <div>
                     <span className="im-micro-label">Top audience countries</span>
+                    {(() => {
+                      // The supplier's list is often incomplete: say so, or a single country at 2% reads as "almost nobody is there".
+                      const cover = p.audience_countries.reduce((t, c) => t + (Number(c.weight) || 0), 0);
+                      return cover < 0.5 ? <p className="im-text-description">Incomplete: the countries listed cover only {Math.round(cover * 100)}% of the audience. Where the rest is, is not known.</p> : null;
+                    })()}
                     <div className="rows">
                       {p.audience_countries.slice(0, 5).map((c) => (
                         <div className="rows__item" key={c.name}>

@@ -109,6 +109,16 @@ export const N_LONG_HISTORY: StarterCondition = { sql: `SELECT coalesce(extract(
 export const N_COMPETITORS: StarterCondition = { sql: `SELECT count(*)::int AS n FROM segments WHERE is_competitor(brand)`, min: 1, what: "competitor in the selection" };
 const N_PAID: StarterCondition = { sql: `SELECT count(*)::int AS n FROM posts_all WHERE brand = focal_brand() AND is_paid`, min: 20, what: "disclosed paid posts" };
 export const N_FEES: StarterCondition = { sql: `SELECT count(*)::int AS n FROM posts_all WHERE brand = focal_brand() AND budget_min IS NOT NULL`, min: 50, what: "posts with an estimated creator fee" };
+/**
+ * The supplier's list of a creator's audience countries is often incomplete: for about one creator
+ * in six the countries listed add up to under half of the audience, and some lists hold a single
+ * country at 2%. Below this share the list is treated as not known, so a short list is never read
+ * as "few of their audience are there".
+ */
+export const COUNTRY_COVER = 0.5;
+/** True when a creator's country list covers enough of the audience to be read. `col` is the jsonb column. */
+export const COUNTRIES_KNOWN = (col: string) => `(jsonb_typeof(${col}) = 'array' AND (SELECT coalesce(sum((cc.value ->> 'weight')::float), 0) FROM jsonb_array_elements(${col}) cc) >= ${COUNTRY_COVER})`;
+export const COUNTRY_NOTE = `Where the countries the supplier lists for a creator add up to under ${COUNTRY_COVER * 100}% of the audience, the country is shown as not known`;
 export const N_AUDIENCE: StarterCondition = { sql: `SELECT count(*)::int AS n FROM influencers WHERE brand = focal_brand() AND audience_countries IS NOT NULL`, min: 20, what: "creators with audience data" };
 const N_REQUESTS: StarterCondition = { sql: `SELECT count(*)::int AS n FROM comments_all WHERE brand = focal_brand() AND feature_request_type IS NOT NULL`, min: 30, what: "comments asking for a product change" };
 const N_USE_CASES: StarterCondition = { sql: `SELECT count(*)::int AS n FROM comments_all WHERE brand = focal_brand() AND use_case_segment IS NOT NULL`, min: 20, what: "comments describing how the product is used" };
@@ -580,10 +590,10 @@ FROM t ORDER BY 5 ASC NULLS LAST`,
       {
         type: "table", w: 6, h: 5,
         title: "Who reaches our buyer",
-        subtitle: "Creators of our content with audience data: where their audience is and who it is",
+        subtitle: `Creators of our content with audience data: where their audience is and who it is. ${COUNTRY_NOTE}.`,
         when: N_AUDIENCE,
         sql: `SELECT i.username AS creator, i.network AS platform, i.followers::bigint AS followers,
-       i.audience_countries->0->>'name' AS "top audience country", ${r0("100 * (i.audience_countries->0->>'weight')::float")} AS "share %",
+       CASE WHEN ${COUNTRIES_KNOWN("i.audience_countries")} THEN i.audience_countries->0->>'name' ELSE 'not known' END AS "top audience country", CASE WHEN ${COUNTRIES_KNOWN("i.audience_countries")} THEN ${r0("100 * (i.audience_countries->0->>'weight')::float")} END AS "share %",
        ${r0("100 * i.audience_female")} AS "women %", count(p.post_id)::int AS "posts about us", coalesce(sum(p.engagement), 0)::bigint AS engagement
 FROM influencers i JOIN posts p ON p.segment_id = i.segment_id AND p.influencer_id = i.influencer_id
 WHERE i.brand = focal_brand() AND i.audience_countries IS NOT NULL AND jsonb_typeof(i.audience_countries) = 'array'

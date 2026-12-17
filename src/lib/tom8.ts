@@ -1,5 +1,5 @@
 import type { StarterCondition, StarterSection } from "./starter";
-import { BOUNDS, HASH_OK, LABEL_TAGS, N_AUDIENCE, N_COMPETITORS, N_FEES, N_HISTORY, N_HOOKS, N_LONG_HISTORY, N_THEMED, NOT_SELF, REACH, SCORED, VERSUS, WINDOW_POSTS, r0, r1, r2, vs } from "./tom";
+import { BOUNDS, COUNTRIES_KNOWN, COUNTRY_NOTE, HASH_OK, LABEL_TAGS, N_AUDIENCE, N_COMPETITORS, N_FEES, N_HISTORY, N_HOOKS, N_LONG_HISTORY, N_THEMED, NOT_SELF, REACH, SCORED, VERSUS, WINDOW_POSTS, r0, r1, r2, vs } from "./tom";
 
 /**
  * "Tom's 8, Nov 8th": the default dashboard, built to Tom's brief of 7 November 2026 ("Social
@@ -194,6 +194,8 @@ const GRID = (who: string) => `g AS (
  * is the share of the creator's audience inside the dashboard's target audience (gender, ages,
  * markets: the average of the parts that are set). It counts as a neutral half when the dashboard
  * has no target or the creator's audience is not known, so nobody is punished for missing data.
+ * The markets part is left out for a creator whose country list covers under half of the audience
+ * (COUNTRIES_KNOWN): a short list is missing data, not an audience elsewhere.
  * (The CASE around least() matters: least() skips NULLs, so without it "no target" would read as a full match.)
  * cs(creator, platform, posts, ours, theirs, brands, vs, theme, fit, intent_k, rel, fee, avail, match, score), and three columns
  * that are not in the score: reach (views per post, followers where a post has no views), followers and
@@ -213,7 +215,7 @@ au AS MATERIALIZED (
   SELECT au.username, au.network,
          CASE target_gender() WHEN 'women' THEN au.audience_female WHEN 'men' THEN 1 - au.audience_female END AS g,
          CASE WHEN target_ages() IS NOT NULL AND jsonb_typeof(au.audience_ages) = 'object' THEN (SELECT coalesce(sum(e.value::float), 0) FROM jsonb_each_text(au.audience_ages) e WHERE e.key = ANY(target_ages())) END AS a,
-         CASE WHEN target_markets() IS NOT NULL AND jsonb_typeof(au.audience_countries) = 'array' THEN (SELECT coalesce(sum((c.value ->> 'weight')::float), 0) FROM jsonb_array_elements(au.audience_countries) c WHERE c.value ->> 'name' = ANY(target_markets())) END AS m
+         CASE WHEN target_markets() IS NOT NULL AND ${COUNTRIES_KNOWN("au.audience_countries")} THEN (SELECT coalesce(sum((c.value ->> 'weight')::float), 0) FROM jsonb_array_elements(au.audience_countries) c WHERE c.value ->> 'name' = ANY(target_markets())) END AS m
   FROM au
 ), am AS MATERIALIZED (
   SELECT username, network, CASE WHEN g IS NOT NULL OR a IS NOT NULL OR m IS NOT NULL
@@ -248,7 +250,7 @@ ca AS (
   FROM cr LEFT JOIN ct ON ct.username = cr.creator AND ct.platform IS NOT DISTINCT FROM cr.platform AND ct.rk = 1
           LEFT JOIN am ON am.username = cr.creator AND am.network = cr.platform
 )`;
-const SCORE_NOTE = "Creator score, out of 100: 40% is how their engagement vs norm ranks among all creators, 20% how the buying signals under their posts rank (where they have 20+ brand comments), 15% theme fit, 10% audience match (the share of their audience inside the target audience set under Brands; a neutral half when no target is set or their audience is not known), 10% value (their modelled fee per engagement, cheapest best) and 5% availability (lost when a rival has paid them). It counts for less when a creator has few posts. Creators with 2+ posts on one platform, and a creator on two platforms is scored for each; brand-owned accounts are left out";
+const SCORE_NOTE = "Creator score, out of 100: 40% is how their engagement vs norm ranks among all creators, 20% how the buying signals under their posts rank (where they have 20+ brand comments), 15% theme fit, 10% audience match (the share of their audience inside the target audience set under Brands; a neutral half when no target is set or their audience is not known; a country list that covers under half of the audience counts as not known), 10% value (their modelled fee per engagement, cheapest best) and 5% availability (lost when a rival has paid them). It counts for less when a creator has few posts. Creators with 2+ posts on one platform, and a creator on two platforms is scored for each; brand-owned accounts are left out";
 
 /** The shortlist of creators to brief leaves out anyone who reaches fewer people than this per post. */
 const REACH_FLOOR = 10000;
@@ -290,16 +292,16 @@ ai AS MATERIALIZED (
   FROM tp JOIN influencers i ON i.segment_id = tp.segment_id AND i.influencer_id = tp.influencer_id
   WHERE NOT tp.is_owned AND i.audience_female IS NOT NULL AND jsonb_typeof(i.audience_ages) = 'object'
   ORDER BY tp.theme, i.influencer_id, i.segment_id
-), an AS (SELECT theme, count(*)::float AS k, avg(audience_female) AS female FROM ai GROUP BY 1 HAVING count(*) >= 5),
+), an AS (SELECT theme, count(*)::float AS k, count(*) FILTER (WHERE ${COUNTRIES_KNOWN("audience_countries")})::float AS kg, avg(audience_female) AS female FROM ai GROUP BY 1 HAVING count(*) >= 5),
 ages AS (
   SELECT theme, string_agg(band || ' (' || ${pct("w")} || '%)', ' and ' ORDER BY w DESC) AS bands
   FROM (SELECT ai.theme, e.key AS band, sum(e.value::float) / an.k AS w, row_number() OVER (PARTITION BY ai.theme ORDER BY sum(e.value::float) DESC) AS rk
         FROM ai JOIN an USING (theme), jsonb_each_text(ai.audience_ages) e GROUP BY ai.theme, e.key, an.k) y WHERE rk <= 2 GROUP BY 1
 ), geo AS (
   SELECT theme, string_agg(country || ' (' || ${pct("w")} || '%)', ', ' ORDER BY w DESC) AS places
-  FROM (SELECT ai.theme, c.value ->> 'name' AS country, sum((c.value ->> 'weight')::float) / an.k AS w, row_number() OVER (PARTITION BY ai.theme ORDER BY sum((c.value ->> 'weight')::float) DESC) AS rk
-        FROM ai JOIN an USING (theme), jsonb_array_elements(CASE WHEN jsonb_typeof(ai.audience_countries) = 'array' THEN ai.audience_countries ELSE '[]'::jsonb END) c
-        WHERE c.value ->> 'name' IS NOT NULL GROUP BY ai.theme, c.value ->> 'name', an.k) z WHERE rk <= 3 GROUP BY 1
+  FROM (SELECT ai.theme, c.value ->> 'name' AS country, sum((c.value ->> 'weight')::float) / an.kg AS w, row_number() OVER (PARTITION BY ai.theme ORDER BY sum((c.value ->> 'weight')::float) DESC) AS rk
+        FROM ai JOIN an USING (theme), jsonb_array_elements(CASE WHEN ${COUNTRIES_KNOWN("ai.audience_countries")} THEN ai.audience_countries ELSE '[]'::jsonb END) c
+        WHERE c.value ->> 'name' IS NOT NULL AND an.kg >= 3 GROUP BY ai.theme, c.value ->> 'name', an.kg) z WHERE rk <= 3 GROUP BY 1
 ),
 ${THEME_KEYWORDS},
 ${THEME_WORDS},
@@ -1060,11 +1062,11 @@ ai AS MATERIALIZED (
   SELECT DISTINCT ON (i.influencer_id) i.influencer_id, i.audience_female, i.audience_ages, i.audience_countries
   FROM (SELECT DISTINCT segment_id, influencer_id FROM oc) o JOIN influencers i ON i.segment_id = o.segment_id AND i.influencer_id = o.influencer_id
   WHERE i.audience_female IS NOT NULL AND jsonb_typeof(i.audience_ages) = 'object' ORDER BY i.influencer_id, i.segment_id
-), an AS (SELECT count(*)::float AS k, avg(audience_female) AS female FROM ai HAVING count(*) >= 5),
+), an AS (SELECT count(*)::float AS k, count(*) FILTER (WHERE ${COUNTRIES_KNOWN("audience_countries")})::float AS kg, avg(audience_female) AS female FROM ai HAVING count(*) >= 5),
 ages AS (SELECT string_agg(band || ' (' || ${pct("w")} || '%)', ' and ' ORDER BY w DESC) AS bands FROM (SELECT e.key AS band, sum(e.value::float) / max(an.k) AS w FROM ai, an, jsonb_each_text(ai.audience_ages) e GROUP BY 1 ORDER BY 2 DESC LIMIT 2) y),
 geo AS (SELECT string_agg(country || ' (' || ${pct("w")} || '%)', ', ' ORDER BY w DESC) AS places FROM (
-  SELECT c.value ->> 'name' AS country, sum((c.value ->> 'weight')::float) / max(an.k) AS w
-  FROM ai, an, jsonb_array_elements(CASE WHEN jsonb_typeof(ai.audience_countries) = 'array' THEN ai.audience_countries ELSE '[]'::jsonb END) c WHERE c.value ->> 'name' IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 3) z),
+  SELECT c.value ->> 'name' AS country, sum((c.value ->> 'weight')::float) / max(an.kg) AS w
+  FROM ai, an, jsonb_array_elements(CASE WHEN ${COUNTRIES_KNOWN("ai.audience_countries")} THEN ai.audience_countries ELSE '[]'::jsonb END) c WHERE c.value ->> 'name' IS NOT NULL AND an.kg >= 3 GROUP BY 1 ORDER BY 2 DESC LIMIT 3) z),
 n AS (SELECT count(*) AS k FROM picks)
 SELECT CASE WHEN n.k = 0 THEN 'Not enough brand comments by attribute to brief yet' ELSE n.k || CASE WHEN n.k = 1 THEN ' brief' ELSE ' briefs' END || ' from what people say' END AS headline,
   CASE WHEN n.k = 0 THEN '<p>Try a longer period or all markets.</p>' ELSE
@@ -1486,14 +1488,15 @@ FROM t ORDER BY 5 ASC NULLS LAST`,
       {
         type: "table", w: 12, h: 5,
         title: "Who reaches our buyer",
-        subtitle: "Creators of our content with audience data: where their audience is and who it is. Only some creators have audience data.",
+        subtitle: `Creators of our content with audience data: where their audience is and who it is. Only some creators have audience data. ${COUNTRY_NOTE}; the last column says how much of the audience the list covers.`,
         when: N_AUDIENCE,
         sql: `SELECT i.username AS creator, i.network AS platform, i.followers::bigint AS followers,
-       i.audience_countries->0->>'name' AS "top audience country", ${r0("100 * (i.audience_countries->0->>'weight')::float")} AS "audience in that country %",
-       ${r0("100 * i.audience_female")} AS "women %", count(p.post_id)::int AS "posts about us", coalesce(sum(p.engagement), 0)::bigint AS engagements
+       CASE WHEN ${COUNTRIES_KNOWN("i.audience_countries")} THEN i.audience_countries->0->>'name' ELSE 'not known' END AS "top audience country", CASE WHEN ${COUNTRIES_KNOWN("i.audience_countries")} THEN ${r0("100 * (i.audience_countries->0->>'weight')::float")} END AS "audience in that country %",
+       ${r0("100 * i.audience_female")} AS "women %", count(p.post_id)::int AS "posts about us", coalesce(sum(p.engagement), 0)::bigint AS engagements,
+       ${r0("100 * least(1, (SELECT coalesce(sum((cc.value ->> 'weight')::float), 0) FROM jsonb_array_elements(i.audience_countries) cc))")} AS "countries listed cover %"
 FROM influencers i JOIN posts p ON p.segment_id = i.segment_id AND p.influencer_id = i.influencer_id
 WHERE i.brand = focal_brand() AND i.audience_countries IS NOT NULL AND jsonb_typeof(i.audience_countries) = 'array' AND NOT p.is_owned
-GROUP BY 1, 2, 3, 4, 5, 6 ORDER BY 8 DESC LIMIT 12`,
+GROUP BY 1, 2, 3, 4, 5, 6, 9 ORDER BY 8 DESC LIMIT 12`,
         rationale: "Performance only matters if the audience is the buyer.",
       },
     ],
